@@ -1,6 +1,32 @@
 {
   "leads": [
     {
+      "id": "lead-1795890635417-560",
+      "category": "development",
+      "categoryName": "Веброзробка",
+      "subcategory": "ecommerce",
+      "subcategoryName": "Онлайн-магазин",
+      "sourceType": "chat",
+      "sourceName": "Варшава Новости | The Warsaw",
+      "sourceUsername": "@thewwarsaw",
+      "authorName": "thewwarsaw",
+      "authorUsername": "@thewwarsaw",
+      "title": "🧥 Куртки, свитера и джинсы Levi's со скидкой до 50% и ещё −20% в корзине...",
+      "text": "🧥 Куртки, свитера и джинсы Levi's со скидкой до 50% и ещё −20% в корзине\n\nВ официальном интернет-магазине Levi's продолжается Black Friday: скидки до 50% на всё, а в корзине снимают ещё 20%. Промокод не нужен.\n\nНапример, цены до дополнительных −20%:\n\n▪️ Футболка Housemark — от 44,90 zł\n▪️ Худи Everyday — от 164,90 zł\n▪️ Джинсы 501 Original — от 274,90 zł\n▪️ Кардиган Charlotte — 304,90 zł\n\n🔸 Скидка действует в интернет-магазине Levi's, на часть товаров она не распространяется.\n\n👉 Смотреть скидки Black Friday в Levi's\n\n#промо",
+      "date": "2026-11-28T18:30:35.417Z",
+      "dateFormatted": "Сьогодні, 20:30",
+      "budget": 0,
+      "currency": "₴",
+      "country": "Польща",
+      "isUrgent": false,
+      "requiresPortfolio": false,
+      "experienceRequired": false,
+      "aiRating": 54,
+      "aiSummary": "Замовлення: онлайн-магазин.",
+      "aiAnalysis": null,
+      "inCrm": false
+    },
+    {
       "id": "lead-1795890439635-93",
       "category": "development",
       "categoryName": "Веброзробка",
