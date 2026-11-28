@@ -1,6 +1,33 @@
 {
   "leads": [
     {
+      "id": "lead-ex-1795894620327-6530",
+      "category": "marketing",
+      "categoryName": "Маркетинг",
+      "subcategory": "general",
+      "subcategoryName": "Маркетинг",
+      "sourceType": "freelance_ua",
+      "sourceName": "Freelance.ua",
+      "sourceUsername": "@freelance_ua",
+      "authorName": "Замовник на Freelance.ua",
+      "authorUsername": "@freelance_ua",
+      "title": "Зміна сайту або налаштування реклами",
+      "text": "Зміна сайту або налаштування реклами\n\nНаступне ТЗ\r\nмаємо нещодавно придбаний сервіс\r\nНеобхідно налаштувати видачу, трафік на сайт, можливо змінити...",
+      "url": "https://freelance.ua/orders/298406-zmina-sajtu-abo-nalashtuvanna-reklami.html",
+      "date": "2026-11-28T19:36:56.816Z",
+      "dateFormatted": "Сьогодні, 21:36",
+      "budget": 401,
+      "currency": "₴",
+      "country": "Freelance.ua",
+      "isUrgent": false,
+      "requiresPortfolio": false,
+      "experienceRequired": false,
+      "aiRating": 42,
+      "aiSummary": "Замовлення на Freelance.ua: маркетинг з бюджетом 401 ₴.",
+      "aiAnalysis": null,
+      "inCrm": false
+    },
+    {
       "id": "lead-ex-1795891016549-7206",
       "category": "marketing",
       "categoryName": "Маркетинг",
