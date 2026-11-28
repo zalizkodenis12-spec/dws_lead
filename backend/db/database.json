@@ -1,6 +1,32 @@
 {
   "leads": [
     {
+      "id": "lead-1795898076689-157",
+      "category": "montage",
+      "categoryName": "Монтаж",
+      "subcategory": "general",
+      "subcategoryName": "Монтаж",
+      "sourceType": "chat",
+      "sourceName": "чат «SMM-укриття 🇺🇦»",
+      "sourceUsername": "@smmbunker",
+      "authorName": "CRESSO AGENCY",
+      "authorUsername": "@tg_id_8993207345",
+      "title": "ШУКАЄМО МОНТАЖЕРА, ЯКИЙ МОНТУЄ АНГЛІЙСЬКОЮ",
+      "text": "ШУКАЄМО МОНТАЖЕРА, ЯКИЙ МОНТУЄ АНГЛІЙСЬКОЮ\n\nцікавлять розмовні рілзи англійською мовою\n\nпишіть в особисті відразу з цінами і приклади робіт🙏🏼",
+      "date": "2026-11-28T20:34:36.616Z",
+      "dateFormatted": "Сьогодні, 22:34",
+      "budget": 0,
+      "currency": "₴",
+      "country": "Україна",
+      "isUrgent": false,
+      "requiresPortfolio": true,
+      "experienceRequired": false,
+      "aiRating": 42,
+      "aiSummary": "Замовлення: монтаж.",
+      "aiAnalysis": null,
+      "inCrm": false
+    },
+    {
       "id": "lead-1795896790907-529",
       "category": "development",
       "categoryName": "Веброзробка",
