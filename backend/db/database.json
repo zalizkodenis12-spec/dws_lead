@@ -1,6 +1,32 @@
 {
   "leads": [
     {
+      "id": "lead-1795896790907-529",
+      "category": "development",
+      "categoryName": "Веброзробка",
+      "subcategory": "general",
+      "subcategoryName": "Веброзробка",
+      "sourceType": "chat",
+      "sourceName": "чат «SMM-укриття 🇺🇦»",
+      "sourceUsername": "@smmbunker",
+      "authorName": "роберт",
+      "authorUsername": "@tg_id_8411842158",
+      "title": "🔥 Зроблю сайт безкоштовно!",
+      "text": "🔥 Зроблю сайт безкоштовно!\n\nХочу набити руку та поповнити своє портфоліо цікавими проєктами. Якщо вам потрібен сайт для бізнесу, особистого бренду чи просто є цікава ідея — пишіть у приватні, обговоримо!",
+      "date": "2026-11-28T20:13:10.868Z",
+      "dateFormatted": "Сьогодні, 22:13",
+      "budget": 0,
+      "currency": "₴",
+      "country": "Україна",
+      "isUrgent": false,
+      "requiresPortfolio": true,
+      "experienceRequired": false,
+      "aiRating": 60,
+      "aiSummary": "Замовлення: веброзробка.",
+      "aiAnalysis": null,
+      "inCrm": false
+    },
+    {
       "id": "lead-ex-1795894620327-6530",
       "category": "marketing",
       "categoryName": "Маркетинг",
