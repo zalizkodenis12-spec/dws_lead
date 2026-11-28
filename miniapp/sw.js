@@ -1,7 +1,7 @@
-// DWSLead Service Worker v4.8.37
-const CACHE_NAME = 'dwslead-sw-v4.8.37';
+// DWSLead Service Worker v4.9.0
+const CACHE_NAME = 'dwslead-sw-v4.9.0';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -9,30 +9,22 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
+        keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : Promise.resolve()))
       );
     }).then(() => self.clients.claim())
   );
 });
 
-// Network-first strategy: always fetch fresh code from Vercel, fallback to cache if offline
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  // Ignore external API endpoints like apify, telegram, tile requests from caching aggressively
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) {
+  if (url.origin !== self.location.origin) return;
+  // Never intercept or cache authenticated API or leads endpoints
+  if (url.pathname.startsWith('/api/') || url.pathname === '/leads-data.json') {
     return;
   }
 
   event.respondWith(
-    fetch(event.request)
-      .then((networkResponse) => {
-        return networkResponse;
-      })
-      .catch(() => caches.match(event.request))
+    fetch(event.request).catch(() => caches.match(event.request))
   );
 });

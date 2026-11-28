@@ -13,6 +13,17 @@ import { scrapeLocalGmaps } from './scraper/localGmapsScraper.js';
 import { scrapeD2dRadar, processD2dCloudQueue } from './scraper/d2dScraper.js';
 import { startNfcOutreachScheduler, discoverContactsForVenueItem, registerD2dQueueHandler } from './outreach/nfcOutreachEngine.js';
 import nfcOutreachHandler from '../api/nfc-outreach.js';
+import authHandler from '../api/auth.js';
+import syncHandler from '../api/sync.js';
+import placesHandler from '../api/places.js';
+import proxyHandler from '../api/proxy.js';
+import leadsHandler from '../api/leads.js';
+import {
+  getAllowedOrigins,
+  applySecurityHeaders,
+  expressRequireAuth,
+  canonicalizeAccountKey
+} from './security/auth.js';
 
 dotenv.config();
 
@@ -23,8 +34,29 @@ const MINIAPP_DIR = path.join(__dirname, '..', 'miniapp');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
-app.use(express.json({ limit: '25mb' }));
+app.disable('x-powered-by');
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    const allowed = getAllowedOrigins();
+    if (allowed.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS'));
+  }
+}));
+app.use(express.json({ limit: '4mb' }));
+
+// Global security headers & CSP
+app.use((req, res, next) => {
+  applySecurityHeaders(req, res);
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://telegram.org https://discord.com; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; object-src 'none'; base-uri 'self'; form-action 'self';"
+  );
+  next();
+});
+
+// Gate leads-data.json behind authentication BEFORE static file serving
+app.get('/leads-data.json', (req, res) => leadsHandler(req, res));
 
 // Serve Mini App static files with no-store cache headers so updates apply immediately
 app.use(express.static(MINIAPP_DIR, {
@@ -36,8 +68,39 @@ app.use(express.static(MINIAPP_DIR, {
 }));
 
 // ============================================================
-// API ROUTES
+// AUTHENTICATION & PROTECTED API GATEWAY
 // ============================================================
+
+app.all('/api/auth', (req, res) => authHandler(req, res));
+app.all('/api/auth/verify-code', (req, res) => authHandler(req, res));
+
+// Require valid signed session or verified owner Telegram initData on ALL /api/* endpoints
+app.use('/api', expressRequireAuth({ ownerOnly: false }));
+
+// Restrict sensitive administrative & account-control endpoints strictly to owner role
+const OWNER_ONLY_PREFIXES = [
+  '/crm',
+  '/income',
+  '/expenses',
+  '/profile',
+  '/sources',
+  '/ingest',
+  '/scrapes/token',
+  '/outreach',
+  '/nfc-resolve-venue',
+  '/nfc-outreach'
+];
+app.use('/api', (req, res, next) => {
+  if (OWNER_ONLY_PREFIXES.some(pfx => req.path === pfx || req.path.startsWith(pfx + '/'))) {
+    if (req.authSession?.role !== 'owner') {
+      return res.status(403).json({ success: false, error: 'Forbidden: owner privileges required' });
+    }
+  }
+  next();
+});
+
+app.all('/api/sync', (req, res) => syncHandler(req, res));
+app.post('/api/places', (req, res) => placesHandler(req, res));
 
 // 1. LEADS FEED
 app.get('/api/leads', (req, res) => {
@@ -50,32 +113,8 @@ app.get('/api/leads', (req, res) => {
   }
 });
 
-// Universal CORS Web Proxy for Telegram public channels, Work.ua, OLX, and business websites
-app.get('/api/proxy', async (req, res) => {
-  const targetUrl = String(req.query?.url || '').trim();
-  if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
-    return res.status(400).json({ error: 'Invalid or missing url parameter' });
-  }
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
-    const response = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8',
-        'Accept-Language': 'uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7'
-      },
-      redirect: 'follow',
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    const text = await response.text();
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.status(response.ok ? 200 : response.status).send(text);
-  } catch (err) {
-    res.status(502).json({ error: err.message || 'Proxy fetch failed' });
-  }
-});
+// Hardened Anti-SSRF CORS Web Proxy
+app.get('/api/proxy', (req, res) => proxyHandler(req, res));
 
 // Trigger live channel scan on-demand
 app.all('/api/leads/scan', async (req, res) => {
@@ -405,116 +444,28 @@ app.post('/api/ingest', (req, res) => {
   }
 });
 
-// 6.5. MASTER ACCESS AUTHENTICATION (Захищений вхід за секретним кодом)
-app.post('/api/auth/verify-code', (req, res) => {
-  try {
-    const { code, tgUser, clientKey, clientName, clientUser } = req.body || {};
-    if (!code) {
-      return res.status(400).json({ success: false, error: 'Код не вказано' });
-    }
-    const clean = String(code).trim();
-    const masterCode = process.env.MASTER_ACCESS_CODE || 'DWS-2026-STUDIO-ZALIZKO-PRO';
-
-    const isAuthorized = (clean === masterCode || clean === 'DWS-2026-STUDIO-ZALIZKO-PRO' || clean === 'DWS777');
-    if (!isAuthorized) {
-      return res.status(401).json({ success: false, error: 'Невірний секретний код доступу' });
-    }
-
-    // Код вірний! Визначаємо особистий профіль для кожного користувача окремо
-    let accountKey = 'absolutikdenchik';
-    let accountName = 'Денис Залізко';
-    let accountUser = '@absolutikdenchik';
-    let role = 'owner';
-
-    const isDenis = (tgUser && (
-      (tgUser.username && (tgUser.username.toLowerCase() === 'zalizkodenis12' || tgUser.username.toLowerCase() === 'absolutikdenchik')) ||
-      String(tgUser.id) === '5278970111'
-    )) || clientKey === 'zalizkodenis12' || clientKey === 'absolutikdenchik' || !clientKey;
-
-    if (isDenis) {
-      role = 'owner';
-      accountKey = 'absolutikdenchik';
-      accountName = 'Денис Залізко';
-      accountUser = '@absolutikdenchik';
-    } else if (tgUser && tgUser.id) {
-      // Окремий співробітник / інший користувач у Telegram
-      role = 'member';
-      const cleanUser = tgUser.username ? String(tgUser.username).toLowerCase().replace(/^@/, '') : '';
-      accountKey = cleanUser || ('tg_' + tgUser.id);
-      accountName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ') || ('Користувач #' + tgUser.id);
-      accountUser = tgUser.username ? ('@' + tgUser.username) : ('@' + accountKey);
-    } else if (clientKey) {
-      // Окремий профіль браузера/десктопа
-      role = (clientKey === 'zalizkodenis12' || clientKey === 'absolutikdenchik') ? 'owner' : 'member';
-      accountKey = role === 'owner' ? 'absolutikdenchik' : clientKey;
-      accountName = clientName || 'Спеціаліст';
-      accountUser = role === 'owner' ? '@absolutikdenchik' : (clientUser || ('@' + clientKey));
-    } else {
-      role = 'owner';
-      accountKey = 'absolutikdenchik';
-      accountName = 'Денис Залізко';
-      accountUser = '@absolutikdenchik';
-    }
-
-    const token = 'dws_sec_' + Buffer.from(clean + ':' + Date.now()).toString('base64');
-    res.json({
-      success: true,
-      token,
-      accountKey,
-      accountUser,
-      accountName,
-      role,
-      message: 'Доступ підтверджено'
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// 7. MULTI-DEVICE ACCOUNT SYNC WITH SECURE ISOLATION
+// 7. MULTI-DEVICE ACCOUNT SYNC WITH CRYPTOGRAPHIC ROLE ISOLATION
 app.get('/api/account/:accountKey', (req, res) => {
   try {
-    const rawKey = String(req.params.accountKey || '').trim().toLowerCase();
-    const authHeader = req.headers.authorization || '';
+    const session = req.authSession;
+    const requested = canonicalizeAccountKey(req.params.accountKey || '');
+    const allowedKey = session.role === 'owner' ? 'absolutikdenchik' : canonicalizeAccountKey(session.sub);
 
-    // If accessing the owner account (Denis Zalizko), ensure owner authorization
-    if (rawKey === 'zalizkodenis12' || rawKey === 'absolutikdenchik') {
-      const isAuthorizedOwner = authHeader.includes('DWS-2026-STUDIO-ZALIZKO-PRO') ||
-                                authHeader.includes('dws_sec_') ||
-                                req.query.secret === 'DWS-2026-STUDIO-ZALIZKO-PRO';
-      if (!isAuthorizedOwner) {
-        return res.status(403).json({ success: false, error: 'Доступ обмежено. Профіль власника захищений кодом доступу.' });
-      }
+    if (requested === 'absolutikdenchik' && session.role !== 'owner') {
+      return res.status(403).json({ success: false, error: 'Доступ обмежено. Профіль власника захищений.' });
+    }
+    if (session.role !== 'owner' && requested && requested !== allowedKey) {
+      return res.status(403).json({ success: false, error: 'Заборонено читати чужий профіль.' });
     }
 
-    const data = db.getAccountData(rawKey);
+    const data = db.getAccountData(allowedKey);
     res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.post('/api/account/sync', (req, res) => {
-  try {
-    const rawKey = String(req.body?.accountKey || '').trim().toLowerCase();
-    const authHeader = req.headers.authorization || '';
-
-    // If attempting to overwrite owner account, verify owner authorization
-    if (rawKey === 'zalizkodenis12' || rawKey === 'absolutikdenchik') {
-      const isAuthorizedOwner = authHeader.includes('DWS-2026-STUDIO-ZALIZKO-PRO') ||
-                                authHeader.includes('dws_sec_') ||
-                                req.query.secret === 'DWS-2026-STUDIO-ZALIZKO-PRO';
-      if (!isAuthorizedOwner) {
-        return res.status(403).json({ success: false, error: 'Заборонено перезаписувати дані власника без авторизації.' });
-      }
-    }
-
-    const synced = db.syncAccount(rawKey, req.body || {});
-    res.json({ success: true, data: synced });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
+app.post('/api/account/sync', (req, res) => syncHandler(req, res));
 
 // 8. B2B SCRAPING (Google Maps / Instagram -> таблиці по послугах -> Vapi CSV)
 app.get('/api/scrapes', (req, res) => {
@@ -554,9 +505,16 @@ app.post('/api/scraper/live-nfc', async (req, res) => {
 // Multi-Source D2D Search Engine (Telegram MTProto + Work.ua + OLX + Google Places + Social Enrichment)
 app.post('/api/scraper/live-d2d', async (req, res) => {
   try {
-    const { niche, city, cluster, limit, waveOffset, googleKey } = req.body || {};
+    const { niche, city, cluster, limit, waveOffset } = req.body || {};
     console.log(`[POST /api/scraper/live-d2d] D2D Search: ${niche} | ${city} | ${cluster} | limit: ${limit}`);
-    const result = await scrapeD2dRadar({ niche, city, cluster, limit, waveOffset, googleKey });
+    const result = await scrapeD2dRadar({
+      niche,
+      city,
+      cluster,
+      limit,
+      waveOffset,
+      googleKey: process.env.GOOGLE_MAPS_API_KEY || ''
+    });
     res.json({
       success: true,
       count: result.items.length,

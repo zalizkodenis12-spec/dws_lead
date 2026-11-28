@@ -11,10 +11,13 @@ backend/db/ig-session.json
 *.session
 *.session-journal
 
-# Dependencies and binaries
+# Dependencies, runtime databases, and binaries
 node_modules/
 .DS_Store
 Thumbs.db
+backend/db/database.json
 backend/scraper/scrapes.json
+backend/scraper/seen_places.json
+.vercel
 cloudflared.exe
 *.exe

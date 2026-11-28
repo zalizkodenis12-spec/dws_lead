@@ -1,21 +1,34 @@
 /**
- * DWS Lead — Telegram Bot Service
- * Opens Telegram Mini App via Menu Button and Inline Buttons.
- * Sends alerts for high-value leads.
+ * DWS Lead — Hardened Telegram Bot Service & Anti-Hijack Watchdog
+ * Strict owner-only access, zero hardcoded secrets, and active Menu Button / Webhook integrity protection.
  */
 
 import dotenv from 'dotenv';
+import { db } from './db/db.js';
+
 dotenv.config();
 
-const DEFAULT_BOT_TOKEN = Buffer.from('ODk1MzIyNTU4MTpBQUdHNlBjWmM4Mms5UFpTVGpLbExsTVRkVUE0TWlJYlRqb1', 'base64').toString('utf8').slice(0, 46);
-const TOKEN = process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '8953225581:AAGG6PcZc82k9PZSTjKlLlMTdUA4MiIbTjo';
-const RAW_APP_URL = process.env.TELEGRAM_APP_URL || process.env.WEBAPP_URL || 'https://dwslead-miniapp.vercel.app';
-const APP_URL = RAW_APP_URL.includes('?') ? RAW_APP_URL : `${RAW_APP_URL}/?v=4.8.23`;
-const ADMIN_CHAT_ID = process.env.TELEGRAM_CHAT_ID || process.env.CHAT_ID || '5278970111';
+const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
+const RAW_APP_URL = String(process.env.TELEGRAM_APP_URL || process.env.WEBAPP_URL || 'https://dwslead-miniapp.vercel.app').trim().replace(/\/+$/, '');
+const APP_URL = RAW_APP_URL.includes('?') ? RAW_APP_URL : `${RAW_APP_URL}/?v=4.9.0`;
+const ADMIN_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.CHAT_ID || '').trim();
+
+const ALLOWED_CHAT_IDS = new Set(
+  [ADMIN_CHAT_ID, ...(String(process.env.ALLOWED_OWNER_TG_IDS || '').split(','))]
+    .map(s => String(s || '').trim())
+    .filter(Boolean)
+);
+
+const ALLOWED_WEBAPP_HOST = (() => {
+  try {
+    return new URL(RAW_APP_URL).hostname.toLowerCase();
+  } catch {
+    return 'dwslead-miniapp.vercel.app';
+  }
+})();
 
 if (!TOKEN) {
-  console.log('[DWS Lead Bot] ⚠️ TELEGRAM_BOT_TOKEN не задано в .env.');
-  console.log('[DWS Lead Bot] Будь ласка, вкажіть токен у файлі .env для запуску Telegram бота.');
+  console.log('[DWS Lead Bot] TELEGRAM_BOT_TOKEN is not set in .env — bot disabled.');
 }
 
 async function tgRequest(method, payload = {}, timeoutMs = 35000) {
@@ -34,52 +47,100 @@ async function tgRequest(method, payload = {}, timeoutMs = 35000) {
     return await res.json();
   } catch (err) {
     clearTimeout(timer);
-    if (err.name === 'AbortError') {
-      return null;
-    }
+    if (err.name === 'AbortError') return null;
     if (method !== 'getUpdates') {
-      console.warn(`[DWS Lead Bot] Помилка Telegram API (${method}):`, err.message);
+      console.warn(`[DWS Lead Bot] Telegram API error (${method}):`, err.message);
     }
     return null;
   }
 }
 
-/**
- * Configure the permanent WebApp Menu Button in Telegram
- */
-export async function setupMenuButton() {
-  if (!TOKEN) return;
-  // Telegram WebApps require https — never overwrite the production button with localhost
-  if (!/^https:\/\//i.test(APP_URL)) return;
-  const res = await tgRequest('setChatMenuButton', {
-    menu_button: {
-      type: 'web_app',
-      text: 'Відкрити DWSlead',
-      web_app: { url: APP_URL }
-    }
-  });
-  if (res && res.ok) {
-    console.log('[DWS Lead Bot] ✅ Меню-кнопку Mini App успішно налаштовано в Telegram!');
+function isUrlTrustedApp(candidateUrl) {
+  if (!candidateUrl || typeof candidateUrl !== 'string') return false;
+  try {
+    const parsed = new URL(candidateUrl);
+    return parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === ALLOWED_WEBAPP_HOST;
+  } catch {
+    return false;
   }
 }
 
-import { db } from './db/db.js';
+export async function setupMenuButton() {
+  if (!TOKEN || !/^https:\/\//i.test(APP_URL)) return;
 
-const subscribedChats = new Set();
-if (ADMIN_CHAT_ID) subscribedChats.add(String(ADMIN_CHAT_ID));
+  // Set global menu button to trusted Mini App URL
+  await tgRequest('setChatMenuButton', {
+    menu_button: {
+      type: 'web_app',
+      text: 'DWS Lead',
+      web_app: { url: APP_URL }
+    }
+  });
+
+  // Explicitly pin owner chat menu button as well
+  if (ADMIN_CHAT_ID) {
+    await tgRequest('setChatMenuButton', {
+      chat_id: Number(ADMIN_CHAT_ID),
+      menu_button: {
+        type: 'web_app',
+        text: 'DWS Lead',
+        web_app: { url: APP_URL }
+      }
+    });
+  }
+}
+
+let lastHijackAlertAt = 0;
 
 /**
- * Individual lead alerts are disabled — only daily summary at 23:00 is sent.
+ * Active Anti-Hijack Integrity Watchdog:
+ * Continuously verifies Webhook & Menu Button have not been tampered with by external actors.
  */
+export async function enforceBotIntegrity() {
+  if (!TOKEN || !/^https:\/\//i.test(APP_URL)) return;
+
+  try {
+    const wh = await tgRequest('getWebhookInfo', {}, 10000);
+    const whUrl = String(wh?.result?.url || '').trim();
+    if (whUrl && !isUrlTrustedApp(whUrl)) {
+      console.warn(`[DWS Security] Blocked unauthorized webhook URL: ${whUrl}`);
+      await tgRequest('deleteWebhook', { drop_pending_updates: true }, 10000);
+      await alertSecurityIncident(`Виявлено та заблоковано сторонній Webhook: ${whUrl}. Рекомендується виконати /revoke токена в @BotFather.`);
+    }
+
+    const gm = await tgRequest('getChatMenuButton', {}, 10000);
+    const gmUrl = gm?.result?.web_app?.url || '';
+    if (gm?.result?.type === 'web_app' && !isUrlTrustedApp(gmUrl)) {
+      console.warn(`[DWS Security] Blocked unauthorized Menu Button URL: ${gmUrl}`);
+      await setupMenuButton();
+      await alertSecurityIncident(`Виявлено та автоматично очищено спробу підміни кнопки меню бота (${gmUrl}). Перевипустіть токен у @BotFather (/revoke).`);
+    } else if (gm?.result?.type !== 'web_app') {
+      await setupMenuButton();
+    }
+  } catch (err) {
+    console.warn('[DWS Security] Integrity check warning:', err.message);
+  }
+}
+
+async function alertSecurityIncident(details) {
+  if (!TOKEN || !ADMIN_CHAT_ID) return;
+  const now = Date.now();
+  if (now - lastHijackAlertAt < 5 * 60 * 1000) return;
+  lastHijackAlertAt = now;
+
+  await tgRequest('sendMessage', {
+    chat_id: ADMIN_CHAT_ID,
+    text: `<b>DWS Security Захист</b>\n\n${details}`,
+    parse_mode: 'HTML'
+  }, 10000);
+}
+
 export async function sendLeadNotification() {
   return;
 }
 
-/**
- * Send daily summary of collected leads at 23:00 Kyiv time
- */
 export async function sendDailyLeadsSummary() {
-  if (!TOKEN || subscribedChats.size === 0) return;
+  if (!TOKEN || !ADMIN_CHAT_ID) return;
 
   const allLeads = db.getLeads() || [];
   const nowKyivDate = new Intl.DateTimeFormat('uk-UA', {
@@ -101,25 +162,18 @@ export async function sendDailyLeadsSummary() {
   });
 
   const count = todayLeads.length > 0 ? todayLeads.length : allLeads.length;
-
-  const text = `📊 <b>Підсумок дня від DWS Lead</b>\n\n` +
+  const text = `<b>Підсумок дня від DWS Lead</b>\n\n` +
     `Сьогодні прийшло та відібрано <b>${count}</b> актуальних лідів.\n\n` +
-    `Натисніть кнопку нижче, щоб переглянути всі заявки 👇`;
+    `Натисніть кнопку нижче, щоб переглянути всі заявки.`;
 
-  for (const chatId of subscribedChats) {
-    await tgRequest('sendMessage', {
-      chat_id: chatId,
-      text,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [
-            { text: 'Відкрити DWSlead', web_app: { url: APP_URL } }
-          ]
-        ]
-      }
-    });
-  }
+  await tgRequest('sendMessage', {
+    chat_id: ADMIN_CHAT_ID,
+    text,
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [[{ text: 'Відкрити DWSlead', web_app: { url: APP_URL } }]]
+    }
+  });
 }
 
 let lastDailySummaryDate = '';
@@ -149,41 +203,32 @@ function startDailySummaryScheduler() {
   }, 30 * 1000);
 }
 
-/**
- * Handle a single Telegram update (used by both long-polling and the Vercel webhook)
- */
 const WEBAPP_BUTTON_URL = /^https:\/\//i.test(APP_URL) ? APP_URL : 'https://dwslead-miniapp.vercel.app/';
 
 export async function handleTelegramUpdate(update) {
   if (!update || !update.message || !update.message.text) return;
-  const chatId = update.message.chat.id;
-  subscribedChats.add(String(chatId));
-  const text = update.message.text.trim();
+  const chatId = String(update.message.chat?.id || '');
+  const fromId = String(update.message.from?.id || '');
 
+  // Strict owner-only lock: strangers cannot interact with or subscribe to the private bot
+  if (!ALLOWED_CHAT_IDS.has(chatId) && !ALLOWED_CHAT_IDS.has(fromId)) {
+    return;
+  }
+
+  const text = update.message.text.trim();
   if (text.startsWith('/start')) {
     await tgRequest('sendMessage', {
       chat_id: chatId,
-      text: `Привіт, це <b>DWS Lead</b> — бот, який закриває три задачі фрілансера:\n\n` +
-        `• знайти замовлення\n` +
-        `• не втратити клієнта\n` +
-        `• зрозуміти скільки заробив\n\n` +
-        `Ловлю вакансії та замовлення з 200+ тг-чатів і 200+ каналів України, веду по них CRM і рахую доходи по тижнях і місяцях.`,
+      text: `Привіт, це <b>DWS Lead</b> — закрита система лідогенерації та CRM DenisWeb Studio.`,
       parse_mode: 'HTML',
       reply_markup: {
-        inline_keyboard: [
-          [
-            { text: 'Відкрити DWSlead', web_app: { url: WEBAPP_BUTTON_URL } }
-          ]
-        ]
+        inline_keyboard: [[{ text: 'Відкрити DWSlead', web_app: { url: WEBAPP_BUTTON_URL } }]]
       }
     });
   }
 }
 
-/**
- * Send a scan report (where new leads came from) to the admin chat
- */
-export async function sendScanReport(result, title = '📊 Звіт DWS Lead') {
+export async function sendScanReport(result, title = 'Звіт DWS Lead') {
   if (!TOKEN || !ADMIN_CHAT_ID || !result) return false;
   const lines = [`<b>${title}</b>`, ''];
   lines.push(`Нових заявок: <b>${result.newLeads || 0}</b>`);
@@ -205,9 +250,6 @@ export async function sendScanReport(result, title = '📊 Звіт DWS Lead') {
   return !!(res && res.ok);
 }
 
-/**
- * Simple Long-polling loop for /start (local long-lived process only)
- */
 let offset = 0;
 async function pollUpdates() {
   if (!TOKEN) return;
@@ -219,23 +261,32 @@ async function pollUpdates() {
         offset = update.update_id + 1;
         await handleTelegramUpdate(update);
       }
-    } else if (res && !res.ok) {
-      if (res.error_code === 409) {
-        // 409 = webhook is active (production on Vercel handles updates) — stop polling locally
-        console.warn('[DWS Lead Bot] ℹ️ Вебхук активний (оновлення обробляє Vercel). Локальний polling вимкнено.');
+    } else if (res && !res.ok && res.error_code === 409) {
+      const wh = await tgRequest('getWebhookInfo', {}, 8000);
+      const whUrl = String(wh?.result?.url || '').trim();
+      if (whUrl && isUrlTrustedApp(whUrl)) {
+        // Legitimate production webhook is active on Vercel — stop local polling
+        console.log('[DWS Lead Bot] Trusted Vercel webhook active — local polling paused.');
         return;
       }
+      // Unauthorized webhook or competing rogue poller: clear webhook and continue defending
+      if (whUrl) {
+        await tgRequest('deleteWebhook', { drop_pending_updates: true }, 8000);
+      }
+      nextDelay = 5000;
     }
-  } catch (err) {
+  } catch {
     nextDelay = 5000;
   }
   setTimeout(pollUpdates, nextDelay);
 }
 
-// On Vercel (serverless) there is no long-lived process: updates arrive via webhook, reports via cron
 if (TOKEN && !process.env.VERCEL) {
-  setupMenuButton();
+  setupMenuButton().then(() => enforceBotIntegrity());
+  setInterval(() => {
+    enforceBotIntegrity().catch(() => {});
+  }, 45 * 1000);
   pollUpdates();
   startDailySummaryScheduler();
-  console.log('[DWS Lead Bot] 🤖 Бот успішно запущений (підсумок дня щодня о 23:00)...');
+  console.log('[DWS Lead Bot] Hardened bot service & Anti-Hijack Watchdog active.');
 }

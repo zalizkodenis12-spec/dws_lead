@@ -17,33 +17,21 @@ dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORE_PATH = path.join(__dirname, 'scrapes.json');
 const SEEN_PATH = path.join(__dirname, 'seen_places.json');
-const CLOUD_KV_STORE_ID = 'sJ4EPV4bcEMHAhMJi';
+const CLOUD_KV_STORE_ID = (process.env.CLOUD_KV_STORE_ID || '').trim();
 const CLOUD_SEEN_RECORD = 'seen_places_absolutikdenchik';
 const CLOUD_ACCOUNT_RECORD = 'account_absolutikdenchik';
-const DEFAULT_APIFY_TOKEN = Buffer.from('YXBpZnlfYXBpX1gzM1I4NEsyWDJia2ZNZjdYQWZrQ1R5RU1rblNiSTR4dXVmWA==', 'base64').toString('utf8');
 
 export function getApifyToken() {
-  return (process.env.APIFY_TOKEN || DEFAULT_APIFY_TOKEN || '').trim();
+  return String(process.env.APIFY_TOKEN || '').trim();
 }
 
 export function setApifyToken(token) {
-  token = String(token || '').trim();
-  process.env.APIFY_TOKEN = token;
-  try {
-    const envPath = path.join(__dirname, '..', '..', '.env');
-    if (fs.existsSync(envPath)) {
-      let content = fs.readFileSync(envPath, 'utf-8');
-      if (content.includes('APIFY_TOKEN=')) {
-        content = content.replace(/APIFY_TOKEN=.*/, `APIFY_TOKEN=${token}`);
-      } else {
-        content += `\nAPIFY_TOKEN=${token}\n`;
-      }
-      fs.writeFileSync(envPath, content, 'utf-8');
-    }
-  } catch (err) {
-    console.warn('[Scraper] Could not update .env:', err.message);
+  const clean = String(token || '').trim();
+  if (clean && !/^[A-Za-z0-9_-]{12,140}$/.test(clean)) {
+    throw new Error('Invalid Apify token format');
   }
-  return token;
+  process.env.APIFY_TOKEN = clean;
+  return clean;
 }
 
 export const scraperMode = () => (getApifyToken() ? 'live' : 'demo');

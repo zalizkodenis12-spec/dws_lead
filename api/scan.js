@@ -2,6 +2,7 @@ import { db } from '../backend/db/db.js';
 import { cleanTelegramPostText, extractAuthorHandle, ingestMessage, loadSources } from '../backend/parser/monitor.js';
 import { scanAllExchanges } from '../backend/parser/exchanges.js';
 import { sendScanReport } from '../backend/bot.js';
+import { requireAuth, applySecurityHeaders } from '../backend/security/auth.js';
 
 const FAST_CHANNELS = [
   { handle: 'workplaceinukraine', title: 'Work Place UA' },
@@ -93,13 +94,14 @@ async function fastScanTelegramBatch(channels) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  applySecurityHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+
+  const session = requireAuth(req, res, { ownerOnly: true, allowCron: true, rateBucket: 'scan', maxHits: 12 });
+  if (!session) return;
 
   try {
     const sources = loadSources();

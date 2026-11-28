@@ -1,9 +1,8 @@
 import { scrapeD2dRadar } from '../backend/scraper/d2dScraper.js';
+import { requireAuth, applySecurityHeaders } from '../backend/security/auth.js';
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  applySecurityHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -12,9 +11,19 @@ export default async function handler(req, res) {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
+  const session = requireAuth(req, res, { ownerOnly: false, rateBucket: 'd2d', maxHits: 25 });
+  if (!session) return;
+
   try {
-    const { niche, city, cluster, limit, waveOffset, googleKey } = req.body || {};
-    const result = await scrapeD2dRadar({ niche, city, cluster, limit, waveOffset, googleKey });
+    const { niche, city, cluster, limit, waveOffset } = req.body || {};
+    const result = await scrapeD2dRadar({
+      niche,
+      city,
+      cluster,
+      limit,
+      waveOffset,
+      googleKey: process.env.GOOGLE_MAPS_API_KEY || ''
+    });
     return res.status(200).json({
       success: true,
       count: result.items.length,

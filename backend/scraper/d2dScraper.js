@@ -14,8 +14,9 @@ import {
   registerSeenBusinesses,
   extractBizSeenKeys
 } from './scraper.js';
+import { safeExternalFetch } from '../security/ssrfGuard.js';
 
-const GOOGLE_PLACES_FALLBACK_KEY = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyCPkkYJHF46FDTQRSvbF6fn3vgwM7zNGKY';
+const GOOGLE_PLACES_FALLBACK_KEY = String(process.env.GOOGLE_MAPS_API_KEY || '').trim();
 const DEFAULT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
 export const CITY_META_MAP = {
@@ -889,12 +890,12 @@ async function enrichD2dItemsBatch(items, targetCity, googleKey = GOOGLE_PLACES_
     for (const url of urlsToTry) {
       if (item.instagram && item.telegram && item.phone) break;
       try {
-        const res = await fetch(url, {
+        const res = await safeExternalFetch(url, {
           headers: { 'User-Agent': DEFAULT_UA },
           signal: AbortSignal.timeout(4000)
         });
         if (!res.ok) continue;
-        const html = await res.text();
+        const html = res.text;
         const socials = extractSocialHandlesFromHtml(html, url);
         if (!item.instagram && socials.igHandles?.[0]) {
           item.instagram = socials.igHandles[0].replace(/^@+/, '');
@@ -911,9 +912,9 @@ async function enrichD2dItemsBatch(items, targetCity, googleKey = GOOGLE_PLACES_
         if ((!item.instagram || !item.telegram) && socials.linktreeUrls?.length > 0) {
           for (const ltUrl of socials.linktreeUrls.slice(0, 2)) {
             try {
-              const ltRes = await fetch(ltUrl, { headers: { 'User-Agent': DEFAULT_UA }, signal: AbortSignal.timeout(3500) });
+              const ltRes = await safeExternalFetch(ltUrl, { headers: { 'User-Agent': DEFAULT_UA }, signal: AbortSignal.timeout(3500) });
               if (!ltRes.ok) continue;
-              const ltHtml = await ltRes.text();
+              const ltHtml = ltRes.text;
               const ltSocials = extractSocialHandlesFromHtml(ltHtml, ltUrl);
               if (!item.instagram && ltSocials.igHandles?.[0]) item.instagram = ltSocials.igHandles[0].replace(/^@+/, '');
               if (!item.telegram && ltSocials.tgHandles?.[0]) item.telegram = ltSocials.tgHandles[0];

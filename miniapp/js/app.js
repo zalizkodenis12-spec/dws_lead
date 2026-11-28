@@ -3,6 +3,96 @@
  * DenisWeb Studio · Zero Token Wastage · On-Demand AI
  */
 
+// ============================================================
+// CRYPTOGRAPHIC SAME-ORIGIN API INTERCEPTOR & XSS SANITIZERS
+// ============================================================
+const DWS_NATIVE_FETCH = window.fetch.bind(window);
+let dwsRuntimeUnlocked = false;
+let dwsBootstrappedData = false;
+
+function getStoredAuthToken() {
+  try {
+    return localStorage.getItem('dws_auth_token') || '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredAuthToken(tok) {
+  try {
+    if (tok) localStorage.setItem('dws_auth_token', tok);
+    else localStorage.removeItem('dws_auth_token');
+  } catch {}
+}
+
+window.fetch = async function dwsSecuredFetch(input, init = {}) {
+  let reqUrlStr = typeof input === 'string' ? input : (input && input.url ? input.url : String(input));
+  let isSameOriginProtected = false;
+  let isAuthEndpoint = false;
+  try {
+    const parsed = new URL(reqUrlStr, window.location.origin);
+    if (parsed.origin === window.location.origin && (parsed.pathname.startsWith('/api/') || parsed.pathname === '/leads-data.json')) {
+      isSameOriginProtected = true;
+      isAuthEndpoint = parsed.pathname === '/api/auth' || parsed.pathname === '/api/auth/verify-code';
+    }
+  } catch {}
+
+  if (!isSameOriginProtected) {
+    return DWS_NATIVE_FETCH(input, init);
+  }
+
+  const headers = new Headers(init.headers || (typeof input === 'object' && input.headers ? input.headers : undefined));
+  const tok = getStoredAuthToken();
+  if (tok && !headers.has('Authorization')) {
+    headers.set('Authorization', 'Bearer ' + tok);
+  }
+  const tgInitData = window.Telegram?.WebApp?.initData || '';
+  if (tgInitData && !headers.has('X-Telegram-Init-Data')) {
+    headers.set('X-Telegram-Init-Data', tgInitData);
+  }
+
+  const res = await DWS_NATIVE_FETCH(input, { ...init, headers });
+  if (res.status === 401 && !isAuthEndpoint) {
+    dwsRuntimeUnlocked = false;
+    setStoredAuthToken('');
+    try { localStorage.removeItem('dws_master_unlocked'); } catch {}
+    const gk = document.getElementById('masterGatekeeperScreen');
+    if (gk) {
+      gk.classList.remove('unlocking');
+      gk.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    }
+  }
+  return res;
+};
+
+function safeHttpUrl(rawUrl, fallback = '#') {
+  const s = String(rawUrl || '').trim();
+  if (/^https?:\/\//i.test(s)) {
+    return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  return fallback;
+}
+
+function renderSafeAvatarElement(containerEl, avatarUrl, fallbackInitials = 'D') {
+  if (!containerEl) return;
+  containerEl.textContent = '';
+  const s = String(avatarUrl || '').trim();
+  const isSafeImg = /^https:\/\//i.test(s) || /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s);
+  if (isSafeImg) {
+    const img = document.createElement('img');
+    img.src = s;
+    img.alt = 'Avatar';
+    img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;';
+    img.onerror = () => {
+      containerEl.textContent = String(fallbackInitials || 'D').slice(0, 2);
+    };
+    containerEl.appendChild(img);
+  } else {
+    containerEl.textContent = String(fallbackInitials || 'D').slice(0, 2);
+  }
+}
+
 // Initialize Telegram WebApp SDK if running inside Telegram
 const tg = window.Telegram?.WebApp;
 if (tg) {
@@ -3795,7 +3885,8 @@ const normalizedExpenses = { records: cleanedSavedExpenses, currency: "₴" };
 
 function isOwnerAccountKey(k) {
   const c = String(k || '').trim().toLowerCase().replace(/^@+/, '');
-  return !c || c === 'absolutikdenchik' || c === 'zalizkodenis12' || c === '5278970111' || c === 'tg_5278970111' || c.startsWith('dev_');
+  if (!c || c.startsWith('dev_')) return false;
+  return c === 'absolutikdenchik' || c === 'zalizkodenis12' || c === '5278970111' || c === 'tg_5278970111';
 }
 
 // Resolve unique user profile for this device/session (Cross-device 1:1 account sync)
@@ -3840,18 +3931,10 @@ function getOrCreateUserIdentity() {
   if (explicitCleanUser) {
     savedKey = explicitCleanUser;
   }
-  // Migrate any legacy random dev_* key, zalizkodenis12, or empty key to canonical owner account 'absolutikdenchik'
-  if (isOwnerAccountKey(savedKey)) {
-    savedKey = 'absolutikdenchik';
-    localStorage.setItem('dws_account_key', savedKey);
-    localStorage.setItem('dws_account_user', '@absolutikdenchik');
-    if (!savedName || savedName === 'Спеціаліст') {
-      localStorage.setItem('dws_account_name', 'Денис Залізко');
-    }
-    localStorage.setItem('dws_user_role', 'owner');
+  if (!savedKey) {
+    savedKey = 'guest_' + Math.random().toString(36).slice(2, 8);
   }
-
-  const isDenisKey = isOwnerAccountKey(savedKey);
+  const isDenisKey = isOwnerAccountKey(savedKey) && savedRole === 'owner';
   return {
     key: isDenisKey ? 'absolutikdenchik' : savedKey,
     name: (savedName && savedName !== 'Спеціаліст') ? savedName : (isDenisKey ? 'Денис Залізко' : 'Спеціаліст'),
@@ -3910,15 +3993,14 @@ const state = {
     try {
       req = JSON.parse(localStorage.getItem('dws_requisites') || 'null');
     } catch (e) {}
-    if (!req || req.iban === 'UA683220010000026007300123456' || !req.iban) {
+    if (!req || typeof req !== 'object') {
       req = {
-        recipient: 'Залізко Сергій Олександрович',
-        iban: 'UA973220010000026204340005801',
-        edrpou: '2890111216',
+        recipient: '',
+        iban: '',
+        edrpou: '',
         bank: 'monobank',
         purpose: 'Оплата за інформаційно-рекламні послуги згідно домовленості'
       };
-      localStorage.setItem('dws_requisites', JSON.stringify(req));
     }
     return req;
   })()
@@ -4087,28 +4169,40 @@ function openTelegramContact(lead, prefilledText = '') {
 }
 
 // ============================================================
-// MASTER ACCESS GATEKEEPER (CRYPTO SHA-256 VALIDATION)
+// SERVER-VERIFIED CRYPTOGRAPHIC AUTHENTICATION GATEKEEPER
 // ============================================================
-// Hashes of allowed master codes (Zero plaintext in code!):
-// 1) 'DWS-2026-STUDIO-ZALIZKO-PRO' -> 1c835d63d826210da24d9d83f5cf95082621e2b3b3cf8e0d50b1ca41900e3865
-// 2) 'DWS777' -> 8e7359b9e798d3e7d9d42572e43da9286c63be12b2474d8b0c17145110c6a6a6
-const MASTER_KEY_HASHES = new Set([
-  '1c835d63d826210da24d9d83f5cf95082621e2b3b3cf8e0d50b1ca41900e3865',
-  '8e7359b9e798d3e7d9d42572e43da9286c63be12b2474d8b0c17145110c6a6a6'
-]);
+function applyVerifiedAuthPayload(authPayload) {
+  dwsRuntimeUnlocked = true;
+  if (authPayload.token) {
+    setStoredAuthToken(authPayload.token);
+  }
+  localStorage.setItem('dws_master_unlocked', 'true');
+  state.accountKey = authPayload.accountKey || 'member_user';
+  state.accountUser = authPayload.accountUser || ('@' + state.accountKey);
+  state.accountName = authPayload.accountName || 'Спеціаліст';
+  state.userRole = authPayload.role || 'member';
 
-async function computeSha256(str) {
-  try {
-    const enc = new TextEncoder().encode(str.trim());
-    const buf = await crypto.subtle.digest('SHA-256', enc);
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-  } catch(e) {
-    return '';
+  localStorage.setItem('dws_account_key', state.accountKey);
+  localStorage.setItem('dws_account_user', state.accountUser);
+  localStorage.setItem('dws_account_name', state.accountName);
+  localStorage.setItem('dws_user_role', state.userRole);
+
+  updateProfileHeaderUI();
+  if (!dwsBootstrappedData) {
+    dwsBootstrappedData = true;
+    loadAllData();
+    startAutoSyncEngine();
+  } else {
+    fetchAccountData().then(() => {
+      renderCrm();
+      renderIncome();
+      renderExpenses();
+      renderRequisitesTab();
+    });
   }
 }
 
-function initMasterGatekeeper() {
-  const isUnlocked = localStorage.getItem('dws_master_unlocked') === 'true';
+async function initMasterGatekeeper() {
   const gatekeeper = document.getElementById('masterGatekeeperScreen');
   const codeInput = document.getElementById('masterAccessCodeInput');
   const submitBtn = document.getElementById('masterGatekeeperSubmitBtn');
@@ -4116,24 +4210,33 @@ function initMasterGatekeeper() {
   const errorMsg = document.getElementById('gatekeeperErrorMsg');
   const successMsg = document.getElementById('gatekeeperSuccessMsg');
 
-  if (isUnlocked) {
-    if (gatekeeper) gatekeeper.style.display = 'none';
-    return;
-  }
-
-  // Lock UI
-  if (gatekeeper) {
-    gatekeeper.style.display = 'flex';
-    document.body.style.overflow = 'hidden';
-  }
-
-  // Toggle eye visibility
   if (eyeBtn && codeInput) {
     eyeBtn.onclick = () => {
       const isPwd = codeInput.type === 'password';
       codeInput.type = isPwd ? 'text' : 'password';
     };
   }
+
+  // Keep locked until server cryptographically confirms session or Telegram owner initData
+  if (gatekeeper) {
+    gatekeeper.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  try {
+    const checkRes = await fetch('/api/auth', { method: 'GET', cache: 'no-store' });
+    if (checkRes.ok) {
+      const checkJson = await checkRes.json().catch(() => null);
+      if (checkJson && checkJson.success && checkJson.authenticated) {
+        applyVerifiedAuthPayload(checkJson);
+        if (gatekeeper) {
+          gatekeeper.style.display = 'none';
+          document.body.style.overflow = '';
+        }
+        return;
+      }
+    }
+  } catch {}
 
   async function handleUnlock() {
     const val = (codeInput?.value || '').trim();
@@ -4150,75 +4253,39 @@ function initMasterGatekeeper() {
       submitBtn.disabled = true;
     }
 
-    let isMatch = false;
-    let authPayload = null;
-    const clientHash = await computeSha256(val);
-    if (MASTER_KEY_HASHES.has(clientHash)) {
-      isMatch = true;
-    }
-
     const currentIdent = getOrCreateUserIdentity();
-    const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
+    let authPayload = null;
+    let errText = 'Невірний секретний код доступу!';
 
-    // Verify against server endpoint
     try {
-      const res = await fetch('/api/auth/verify-code', {
+      const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: val,
-          tgUser: tgUser ? {
-            id: tgUser.id,
-            first_name: tgUser.first_name,
-            last_name: tgUser.last_name,
-            username: tgUser.username
-          } : null,
+          initData: window.Telegram?.WebApp?.initData || '',
           clientKey: currentIdent.key,
           clientName: currentIdent.name,
           clientUser: currentIdent.username
         })
       });
-      const json = await res.json();
-      if (json.success) {
-        isMatch = true;
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.token) {
         authPayload = json;
+      } else if (json.error) {
+        errText = json.error;
       }
-    } catch (e) {}
+    } catch {
+      errText = 'Помилка зʼєднання із сервером авторизації';
+    }
 
-    if (isMatch) {
+    if (authPayload) {
       haptic('success');
-      localStorage.setItem('dws_master_unlocked', 'true');
-      localStorage.setItem('dws_master_key_hash', clientHash);
-
-      // Link user profile: preserve individual profile for employees/clients, Denis for owner
-      if (authPayload && authPayload.accountKey) {
-        state.accountKey = authPayload.accountKey;
-        state.accountUser = authPayload.accountUser || currentIdent.username;
-        state.accountName = authPayload.accountName || currentIdent.name;
-        state.userRole = authPayload.role || currentIdent.role;
-      } else {
-        state.accountKey = currentIdent.key;
-        state.accountUser = currentIdent.username;
-        state.accountName = currentIdent.name;
-        state.userRole = currentIdent.role;
-      }
-
-      localStorage.setItem('dws_account_key', state.accountKey);
-      localStorage.setItem('dws_account_user', state.accountUser);
-      localStorage.setItem('dws_account_name', state.accountName);
-
-      updateProfileHeaderUI();
-
       if (errorMsg) errorMsg.style.display = 'none';
       if (successMsg) successMsg.style.display = 'block';
-      if (submitBtn) submitBtn.textContent = 'ДОСТУП ДОЗВОЛЕНО ✓';
+      if (submitBtn) submitBtn.textContent = 'ДОСТУП ДОЗВОЛЕНО';
 
-      // Pull isolated cloud data for this specific user
-      fetchAccountData().then(() => {
-        renderCrm();
-        renderIncome();
-        renderExpenses();
-      });
+      applyVerifiedAuthPayload(authPayload);
 
       setTimeout(() => {
         if (gatekeeper) {
@@ -4226,17 +4293,17 @@ function initMasterGatekeeper() {
           setTimeout(() => {
             gatekeeper.style.display = 'none';
             document.body.style.overflow = '';
-          }, 350);
+          }, 320);
         }
-      }, 600);
+      }, 450);
     } else {
       haptic('error');
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'ПІДТВЕРДИТИ ВХІД ➔';
+        submitBtn.textContent = 'ПІДТВЕРДИТИ ВХІД';
       }
       if (errorMsg) {
-        errorMsg.textContent = 'Невірний секретний код доступу!';
+        errorMsg.textContent = errText;
         errorMsg.style.display = 'block';
       }
       if (codeInput) {
@@ -4248,9 +4315,7 @@ function initMasterGatekeeper() {
     }
   }
 
-  if (submitBtn) {
-    submitBtn.onclick = handleUnlock;
-  }
+  if (submitBtn) submitBtn.onclick = handleUnlock;
   if (codeInput) {
     codeInput.onkeydown = (e) => {
       if (e.key === 'Enter') handleUnlock();
@@ -4262,7 +4327,6 @@ function initMasterGatekeeper() {
 // INITIALIZATION
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
-  initMasterGatekeeper();
   initTheme();
   applyLanguage(state.lang, false);
   setupNav();
@@ -4275,9 +4339,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setupAccountSync();
   setupExpensesHandlers();
   setupEventListeners();
-  loadAllData();
-  startAutoSyncEngine();
   setupPwaInstallHandlers();
+  initMasterGatekeeper();
   dismissSplashScreen();
 });
 
@@ -6157,7 +6220,7 @@ function renderCrm() {
     return `
       <div class="crm-card" data-id="${item.id}">
         <div class="crm-card-left">
-          <div class="client-avatar">${initial}</div>
+          <div class="client-avatar">${escapeHtml(initial)}</div>
           <div class="crm-card-info">
             <div class="crm-card-name">${escapeHtml(item.name || 'Клієнт')}</div>
             <div class="crm-card-user">${escapeHtml(usernameDisplay)}</div>
@@ -9256,14 +9319,10 @@ function updateProfileHeaderUI() {
   }
   if (avatarEl) {
     const avatarUrl = state.userAvatar || localStorage.getItem('dws_user_avatar');
-    if (avatarUrl) {
-      avatarEl.innerHTML = `<img src="${avatarUrl}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
-    } else {
-      const parts = (state.accountName || 'Денис Залізко').trim().split(/\s+/);
-      let initials = parts[0] ? parts[0][0].toUpperCase() : 'Д';
-      if (parts[1]) initials += parts[1][0].toUpperCase();
-      avatarEl.innerHTML = initials;
-    }
+    const parts = (state.accountName || 'D').trim().split(/\s+/);
+    let initials = parts[0] ? parts[0][0].toUpperCase() : 'D';
+    if (parts[1]) initials += parts[1][0].toUpperCase();
+    renderSafeAvatarElement(avatarEl, avatarUrl, initials);
   }
 }
 
@@ -9281,16 +9340,11 @@ function openProfileEditModal() {
 
   const avatarUrl = state.userAvatar || localStorage.getItem('dws_user_avatar');
   if (previewEl) {
-    if (avatarUrl) {
-      previewEl.innerHTML = `<img src="${avatarUrl}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
-      if (removePhotoBtn) removePhotoBtn.style.display = 'inline-flex';
-    } else {
-      const parts = (state.accountName || 'Денис Залізко').trim().split(/\s+/);
-      let initials = parts[0] ? parts[0][0].toUpperCase() : 'Д';
-      if (parts[1]) initials += parts[1][0].toUpperCase();
-      previewEl.innerHTML = initials;
-      if (removePhotoBtn) removePhotoBtn.style.display = 'none';
-    }
+    const parts = (state.accountName || 'D').trim().split(/\s+/);
+    let initials = parts[0] ? parts[0][0].toUpperCase() : 'D';
+    if (parts[1]) initials += parts[1][0].toUpperCase();
+    renderSafeAvatarElement(previewEl, avatarUrl, initials);
+    if (removePhotoBtn) removePhotoBtn.style.display = avatarUrl ? 'inline-flex' : 'none';
   }
   openModal('modalEditProfile');
 }
@@ -9359,7 +9413,7 @@ function setupProfileEditModal() {
           const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
           pendingAvatarData = dataUrl;
           if (previewEl) {
-            previewEl.innerHTML = `<img src="${dataUrl}" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
+            renderSafeAvatarElement(previewEl, dataUrl, 'D');
           }
           if (removePhotoBtn) removePhotoBtn.style.display = 'inline-flex';
           haptic('light');
@@ -9656,8 +9710,6 @@ function setupAccountSync() {
 // ============================================================
 // UNIVERSAL REAL-TIME CLOUD SYNC ENGINE (PHONE <-> LAPTOP)
 // ============================================================
-const DWS_CLOUD_KV_STORE_ID = 'sJ4EPV4bcEMHAhMJi';
-const CLOUD_KV_STORE_ID = DWS_CLOUD_KV_STORE_ID;
 const DWS_DEVICE_ID = 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
 let isSyncingRemote = false;
 let isPushingSync = false;
@@ -9671,27 +9723,12 @@ function isMobileDevice() {
 }
 
 function getCleanAccountKey() {
-  const raw = state.accountKey || getOrCreateUserIdentity().key || 'absolutikdenchik';
+  const raw = state.accountKey || getOrCreateUserIdentity().key || 'guest';
   const cleaned = String(raw).trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_.-]/g, '_');
-  if (isOwnerAccountKey(cleaned)) {
+  if (isOwnerAccountKey(cleaned) && state.userRole === 'owner') {
     return 'absolutikdenchik';
   }
   return cleaned;
-}
-
-function getCloudKvRecordUrl(accountKey) {
-  const token = (typeof getClientApifyToken === 'function' ? getClientApifyToken() : '') ||
-    (() => { try { return atob('YXBpZnlfYXBpX1gzM1I4NEsyWDJia2ZNZjdYQWZrQ1R5RU1rblNiSTR4dXVmWA=='); } catch { return ''; } })();
-  if (!token) return '';
-  const safeKey = String(accountKey || 'absolutikdenchik').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
-  return `https://api.apify.com/v2/key-value-stores/${DWS_CLOUD_KV_STORE_ID}/records/account_${safeKey}?token=${encodeURIComponent(token)}`;
-}
-
-function getCloudKvNfcOutreachUrl() {
-  const token = (typeof getClientApifyToken === 'function' ? getClientApifyToken() : '') ||
-    (() => { try { return atob('YXBpZnlfYXBpX1gzM1I4NEsyWDJia2ZNZjdYQWZrQ1R5RU1rblNiSTR4dXVmWA=='); } catch { return ''; } })();
-  if (!token) return '';
-  return `https://api.apify.com/v2/key-value-stores/${DWS_CLOUD_KV_STORE_ID}/records/nfc_outreach_state?token=${encodeURIComponent(token)}`;
 }
 
 function mergeArraysById(primaryArr, secondaryArr) {
@@ -10051,51 +10088,24 @@ function applyAccountSnapshot(d, mergeWithLocal = false, preferLocalOnMerge = fa
   return hasChanges;
 }
 
-async function fetchRemoteSnapshotForKey(key) {
+async function fetchRemoteSnapshotForKey() {
+  if (!dwsRuntimeUnlocked) {
+    return { bestRemoteData: null, bestRemoteTs: 0 };
+  }
   let bestRemoteData = null;
   let bestRemoteTs = 0;
 
-  const keysToTry = isOwnerAccountKey(key)
-    ? ['absolutikdenchik', 'zalizkodenis12']
-    : [key];
-
-  // 1. Fetch from Universal Cloud KV Store (works on Vercel, Browser, Phone & Laptop)
-  for (const k of keysToTry) {
-    try {
-      const kvUrl = getCloudKvRecordUrl(k) + '&_t=' + Date.now();
-      const kvRes = await fetch(kvUrl, { cache: 'no-store' }).catch(() => null);
-      if (kvRes && kvRes.ok) {
-        const kvData = await kvRes.json().catch(() => null);
-        if (kvData && typeof kvData === 'object') {
-          const ts = typeof kvData.updatedAt === 'number' ? kvData.updatedAt : new Date(kvData.updatedAt || 0).getTime();
-          if (ts >= bestRemoteTs) {
-            bestRemoteTs = ts;
-            bestRemoteData = kvData;
-          }
-        }
-      }
-    } catch (e) {}
-  }
-
-  // 2. Also check local/backend API if available
   try {
-    const apiRes = await fetch('/api/account/' + encodeURIComponent(key), {
-      cache: 'no-store',
-      headers: {
-        'Authorization': 'Bearer ' + (localStorage.getItem('dws_master_token') || 'DWS-2026-STUDIO-ZALIZKO-PRO')
-      }
-    }).catch(() => null);
-    if (apiRes && apiRes.ok) {
-      const apiJson = await apiRes.json().catch(() => null);
-      if (apiJson && apiJson.success && apiJson.data) {
-        const ts = apiJson.data.updatedAt ? new Date(apiJson.data.updatedAt).getTime() : 0;
-        if (ts > bestRemoteTs) {
-          bestRemoteTs = ts;
-          bestRemoteData = apiJson.data;
-        }
+    const syncRes = await fetch('/api/sync?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null);
+    if (syncRes && syncRes.ok) {
+      const syncJson = await syncRes.json().catch(() => null);
+      const remoteObj = syncJson?.data || null;
+      if (remoteObj && typeof remoteObj === 'object') {
+        bestRemoteTs = typeof remoteObj.updatedAt === 'number' ? remoteObj.updatedAt : new Date(remoteObj.updatedAt || 0).getTime();
+        bestRemoteData = remoteObj;
       }
     }
-  } catch (e) {}
+  } catch {}
 
   return { bestRemoteData, bestRemoteTs };
 }
@@ -10212,25 +10222,9 @@ async function syncAccountToServer() {
     state.lastSeenSyncId = snapshot.syncId;
     const bodyStr = JSON.stringify(snapshot);
 
-    // 1. Universal Cloud KV Store (Primary cross-device sync for Phone & Laptop on Vercel/Telegram/Browser)
-    const kvPromises = [
-      fetch(getCloudKvRecordUrl(accountKey), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: bodyStr
-      }).catch(() => null)
-    ];
-    if (isOwnerAccountKey(accountKey)) {
-      kvPromises.push(
-        fetch(getCloudKvRecordUrl('zalizkodenis12'), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: bodyStr
-        }).catch(() => null)
-      );
-    }
+    if (!dwsRuntimeUnlocked) return;
 
-    // 2. Telegram CloudStorage (Secondary sync inside Telegram client)
+    // 1. Telegram CloudStorage (Secondary sync inside Telegram client)
     const cs = window.Telegram?.WebApp?.CloudStorage;
     if (cs && cs.setItem) {
       try {
@@ -10243,17 +10237,12 @@ async function syncAccountToServer() {
       } catch (e) {}
     }
 
-    // 3. Backend Server API (if running locally)
-    const apiPromise = fetch('/api/account/sync', {
+    // 2. Authenticated Server Cloud Sync (/api/sync handles both Cloud KV & local DB safely)
+    await fetch('/api/sync', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + (localStorage.getItem('dws_master_token') || 'DWS-2026-STUDIO-ZALIZKO-PRO')
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: bodyStr
     }).catch(() => null);
-
-    await Promise.all([...kvPromises, apiPromise]);
   } catch (err) {
     console.warn('Sync error:', err);
   } finally {
@@ -10443,17 +10432,13 @@ const SCRAPE_ICONS = {
 };
 const SCRAPE_CHEVRON = '<svg class="scrape-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>';
 
-const GOOGLE_MAPS_DEFAULT_KEY = 'AIzaSyCPkkYJHF46FDTQRSvbF6fn3vgwM7zNGKY';
+const GOOGLE_MAPS_DEFAULT_KEY = 'SERVER_MANAGED';
 function getClientGoogleMapsKey() {
   return localStorage.getItem('dws_google_maps_key') || GOOGLE_MAPS_DEFAULT_KEY;
 }
 
-const APIFY_DEFAULT_TOKEN = (() => {
-  try { return atob('YXBpZnlfYXBpX1gzM1I4NEsyWDJia2ZNZjdYQWZrQ1R5RU1rblNiSTR4dXVmWA=='); } catch { return ''; }
-})();
-
 function getClientApifyToken() {
-  return localStorage.getItem('dws_apify_token') || APIFY_DEFAULT_TOKEN;
+  return localStorage.getItem('dws_apify_token') || 'SERVER_MANAGED';
 }
 
 function setClientApifyToken(token) {
@@ -10857,7 +10842,7 @@ function renderScrapeCat(job, cat) {
       <tr>
         <td style="font-weight:700; color:var(--muted);">${idx + 1}</td>
         <td style="font-weight:700;">
-          <a href="${mapUrl}" target="_blank" rel="noopener" style="color:var(--black); text-decoration:none; display:inline-flex; align-items:center; gap:4px;" title="Відкрити картку закладу в Google Maps">
+          <a href="${safeHttpUrl(mapUrl)}" target="_blank" rel="noopener" style="color:var(--black); text-decoration:none; display:inline-flex; align-items:center; gap:4px;" title="Відкрити картку закладу в Google Maps">
             <span>${escapeHtml(b.name)}</span>
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="var(--accent)" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
           </a>
@@ -10872,9 +10857,9 @@ function renderScrapeCat(job, cat) {
         <td>${escapeHtml(b.city || job.city || '—')}</td>
         <td>
           <div style="display:flex; flex-direction:column; gap:2px;">
-            ${b.website ? `<a href="${escapeHtml(b.website)}" target="_blank" rel="noopener" style="color:var(--accent); font-weight:600; text-decoration:underline; font-size:0.8rem;">вебсайт</a>` : ''}
-            <a href="${instaUrl}" target="_blank" rel="noopener" style="color:#007aff; font-size:0.75rem; font-weight:700; text-decoration:none;" title="${cleanInsta ? 'Instagram профіль' : 'Шукати в Instagram'}">
-              ${cleanInsta ? '@' + cleanInsta : 'Insta пошук'}
+            ${(b.website && /^https?:\/\//i.test(b.website)) ? `<a href="${safeHttpUrl(b.website)}" target="_blank" rel="noopener" style="color:var(--accent); font-weight:600; text-decoration:underline; font-size:0.8rem;">вебсайт</a>` : ''}
+            <a href="${safeHttpUrl(instaUrl)}" target="_blank" rel="noopener" style="color:#007aff; font-size:0.75rem; font-weight:700; text-decoration:none;" title="${cleanInsta ? 'Instagram профіль' : 'Шукати в Instagram'}">
+              ${cleanInsta ? '@' + escapeHtml(cleanInsta) : 'Insta пошук'}
             </a>
           </div>
         </td>
@@ -11881,7 +11866,7 @@ function setupScrapeTab() {
     const input = document.getElementById('apifyTokenInput');
     if (input) {
       input.value = '';
-      input.placeholder = GOOGLE_MAPS_DEFAULT_KEY.slice(0, 8) + '...' + GOOGLE_MAPS_DEFAULT_KEY.slice(-4);
+      input.placeholder = 'Серверний ключ Google Cloud (захищено)';
     }
     haptic('light');
     showToast('Скинуто до стандартного ключа DWS');
@@ -13131,49 +13116,30 @@ async function runDeepResolveForVenue(venue, job, btnEl, statusEl) {
       } catch (_) {}
     }
 
-    // 2. Cloud KV bridge fallback (for iPhone / Vercel MiniApp -> PC Daemon)
-    if (!resolved && typeof getCloudKvNfcOutreachUrl === 'function') {
-      const kvUrl = getCloudKvNfcOutreachUrl().replace('nfc_outreach_state', 'nfc_manual_resolve');
-      const reqId = 'mr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-      let existing = [];
+    // 2. Authenticated Cloud Queue bridge (for iPhone / Vercel MiniApp -> PC Daemon)
+    if (!resolved) {
       try {
-        const curRes = await fetch(kvUrl);
-        if (curRes.ok) {
-          const curJson = await curRes.json().catch(() => null);
-          if (Array.isArray(curJson?.requests)) existing = curJson.requests;
+        const enqRes = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'enqueue-resolve', venue, city: cityStr })
+        }).catch(() => null);
+        const enqJson = enqRes && enqRes.ok ? await enqRes.json().catch(() => null) : null;
+        const reqId = enqJson?.reqId || '';
+        if (reqId) {
+          for (let attempt = 0; attempt < 22; attempt++) {
+            await new Promise(r => setTimeout(r, 2500));
+            const pollRes = await fetch('/api/sync?action=poll-resolve&reqId=' + encodeURIComponent(reqId)).catch(() => null);
+            if (!pollRes || !pollRes.ok) continue;
+            const pollJson = await pollRes.json().catch(() => null);
+            const foundReq = pollJson?.item;
+            if (foundReq && foundReq.status === 'done') {
+              resolved = foundReq;
+              break;
+            }
+          }
         }
       } catch (_) {}
-
-      const nextList = existing.filter(r => r && (Date.now() - (r.createdAt || 0) < 180000)).slice(-15);
-      nextList.push({
-        id: reqId,
-        venueId: venue.id || '',
-        status: 'pending',
-        createdAt: Date.now(),
-        name: venue.name,
-        city: cityStr,
-        phone: venue.phone || '',
-        website: venue.website || '',
-        address: venue.address || ''
-      });
-
-      await fetch(kvUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requests: nextList, updatedAt: Date.now() })
-      });
-
-      for (let attempt = 0; attempt < 22; attempt++) {
-        await new Promise(r => setTimeout(r, 2500));
-        const pollRes = await fetch(kvUrl).catch(() => null);
-        if (!pollRes || !pollRes.ok) continue;
-        const pollJson = await pollRes.json().catch(() => null);
-        const foundReq = (pollJson?.requests || []).find(r => r && r.id === reqId && r.status === 'done');
-        if (foundReq) {
-          resolved = foundReq;
-          break;
-        }
-      }
     }
 
     if (resolved) {
@@ -13645,7 +13611,7 @@ function renderNfcRadar() {
       body = `
         <div class="scrape-job-body" style="padding: 16px;">
           <div style="font-size: 0.85rem; color: var(--text-muted); text-align: center; margin-bottom: 12px; line-height: 1.4;">
-            ${job.status === 'error' ? (job.error || 'Помилка виконання пошуку') : 'Закладів за цим фільтром не знайдено (0 точок).'}
+            ${job.status === 'error' ? escapeHtml(job.error || 'Помилка виконання пошуку') : 'Закладів за цим фільтром не знайдено (0 точок).'}
           </div>
           <div style="display: flex; justify-content: center;">
             <button type="button" class="btn btn--out btn--sm scrape-btn-delete" data-nfc-act="delete" data-job="${job.id}">
@@ -13799,7 +13765,7 @@ function renderNfcVenuesList(job, items) {
 
             <div class="nfc-venue-pain-row">
               ${painBadge}
-              <div class="nfc-pain-sub">${v.painText || 'Потреба в автоматичному зборі 5★ від реальних гостей'}</div>
+              <div class="nfc-pain-sub">${escapeHtml(v.painText || 'Потреба в автоматичному зборі 5★ від реальних гостей')}</div>
             </div>
 
             <div class="nfc-venue-meta">
@@ -13811,7 +13777,7 @@ function renderNfcVenuesList(job, items) {
                 <div class="nfc-meta-item">
                   <button type="button" class="nfc-contact-btn" data-nfc-contact="${v.id}" data-job="${job.id}" style="background:none; border:none; padding:0; display:inline-flex; align-items:center; gap:6px; cursor:pointer; text-align:left; font-family:inherit;">
                     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                    <span style="color:var(--accent); font-weight:700; text-decoration:underline;">${v.phone}</span>
+                    <span style="color:var(--accent); font-weight:700; text-decoration:underline;">${escapeHtml(v.phone)}</span>
                     ${isMobile ? `<span class="viber-badge-pill" style="font-size:0.7rem; font-weight:800; color:#0066FF; background:rgba(0,102,255,0.12); padding:2px 7px; border-radius:6px;">Viber</span>` : ''}
                   </button>
                 </div>
@@ -13830,7 +13796,7 @@ function renderNfcVenuesList(job, items) {
               ` : ''}
               <div class="nfc-meta-item">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="${cleanInsta ? '#E1306C' : 'currentColor'}" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path></svg>
-                <a href="${instaUrl}" target="_blank" rel="noopener" class="nfc-insta-link" data-nfc-insta="true" data-job="${job.id}" data-venue="${v.id}" data-href="${instaUrl}" style="color:${cleanInsta ? '#E1306C' : 'var(--accent)'}; font-weight:700; text-decoration:none;">${cleanInsta ? '@' + cleanInsta : 'Знайти в Instagram'}</a>
+                <a href="${safeHttpUrl(instaUrl)}" target="_blank" rel="noopener" class="nfc-insta-link" data-nfc-insta="true" data-job="${escapeHtml(job.id)}" data-venue="${escapeHtml(v.id)}" data-href="${safeHttpUrl(instaUrl)}" style="color:${cleanInsta ? '#E1306C' : 'var(--accent)'}; font-weight:700; text-decoration:none;">${cleanInsta ? '@' + escapeHtml(cleanInsta) : 'Знайти в Instagram'}</a>
                 ${!cleanInsta ? `<button type="button" data-nfc-deep-find="${v.id}" data-job="${job.id}" style="margin-left:6px; background:rgba(0,102,255,0.1); color:#0066FF; border:1px solid rgba(0,102,255,0.25); border-radius:6px; padding:1px 7px; font-size:0.7rem; font-weight:700; cursor:pointer; font-family:inherit;">Знайти ботом</button>` : ''}
               </div>
             </div>
@@ -13854,26 +13820,20 @@ function renderNfcVenuesList(job, items) {
   `;
 }
 
-async function searchPlacesApiDirect(query, key, pageToken = '') {
+async function searchPlacesApiDirect(query, _key, pageToken = '') {
   const bodyPayload = {
     textQuery: query,
-    languageCode: 'uk',
     maxResultCount: 20
   };
   if (pageToken) bodyPayload.pageToken = pageToken;
 
-  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+  const res = await fetch('/api/places', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': key,
-      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.location,places.businessStatus,places.primaryType,places.primaryTypeDisplayName,places.types,places.editorialSummary,nextPageToken'
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(bodyPayload)
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Google Places API error (${res.status}): ${errText.slice(0, 150)}`);
+    throw new Error(`Places proxy error (${res.status})`);
   }
   return await res.json();
 }
@@ -14537,59 +14497,44 @@ async function runLiveD2dRadar(job, limit) {
       }
     }
 
-    // 2. Remote / iPhone hybrid path: queue for PC daemon (MTProto + Chrome Work.ua/OLX) OR fallback to Vercel /api/d2d-search
+    // 2. Remote / iPhone hybrid path: authenticated queue via /api/sync -> PC daemon OR fallback to Vercel /api/d2d-search
     let pcResult = null;
-    if (!isLocalHost && typeof getCloudKvNfcOutreachUrl === 'function') {
+    if (!isLocalHost) {
       job.progressText = `Запит на ПК-сервер + хмарний пошук (${city})…`;
       renderNfcRadar();
       try {
-        const kvUrl = getCloudKvNfcOutreachUrl().replace('nfc_outreach_state', 'd2d_search_queue');
-        const reqId = 'd2d_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-        let existing = [];
-        try {
-          const curRes = await fetch(kvUrl);
-          if (curRes.ok) {
-            const curJson = await curRes.json().catch(() => null);
-            if (Array.isArray(curJson?.requests)) existing = curJson.requests;
-          }
-        } catch (_) {}
-
-        const nextList = existing.filter(r => r && (Date.now() - (r.createdAt || 0) < 180000)).slice(-6);
-        nextList.push({
-          id: reqId,
-          status: 'pending',
-          createdAt: Date.now(),
-          niche: job.niche,
-          city,
-          cluster,
-          limit: targetCount,
-          waveOffset: currentWave
-        });
-        await fetch(kvUrl, {
-          method: 'PUT',
+        const enqRes = await fetch('/api/sync', {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ requests: nextList, updatedAt: Date.now() })
-        });
-
-        // Wait up to ~6s for PC daemon to claim ('running'); if claimed, wait up to ~24s for full multi-source results
-        for (let attempt = 0; attempt < 11; attempt++) {
-          await new Promise(r => setTimeout(r, 2200));
-          const pollRes = await fetch(kvUrl).catch(() => null);
-          if (!pollRes || !pollRes.ok) continue;
-          const pollJson = await pollRes.json().catch(() => null);
-          const foundReq = (pollJson?.requests || []).find(r => r && r.id === reqId);
-          if (!foundReq) break;
-          if (foundReq.status === 'done' && Array.isArray(foundReq.items)) {
-            pcResult = foundReq;
-            break;
-          }
-          if (foundReq.status === 'error') break;
-          if (attempt >= 2 && foundReq.status === 'pending') {
-            break;
-          }
-          if (foundReq.status === 'running') {
-            job.progressText = `ПК-сервер сканує TG / Work.ua / OLX (${city})…`;
-            renderNfcRadar();
+          body: JSON.stringify({
+            action: 'enqueue-d2d',
+            niche: job.niche,
+            city,
+            cluster,
+            limit: targetCount,
+            waveOffset: currentWave
+          })
+        }).catch(() => null);
+        const enqJson = enqRes && enqRes.ok ? await enqRes.json().catch(() => null) : null;
+        const reqId = enqJson?.reqId || '';
+        if (reqId) {
+          for (let attempt = 0; attempt < 11; attempt++) {
+            await new Promise(r => setTimeout(r, 2200));
+            const pollRes = await fetch('/api/sync?action=poll-d2d&reqId=' + encodeURIComponent(reqId)).catch(() => null);
+            if (!pollRes || !pollRes.ok) continue;
+            const pollJson = await pollRes.json().catch(() => null);
+            const foundReq = pollJson?.item;
+            if (!foundReq) break;
+            if (foundReq.status === 'done' && Array.isArray(foundReq.items)) {
+              pcResult = foundReq;
+              break;
+            }
+            if (foundReq.status === 'error') break;
+            if (attempt >= 2 && foundReq.status === 'pending') break;
+            if (foundReq.status === 'running') {
+              job.progressText = `ПК-сервер сканує TG / Work.ua / OLX (${city})…`;
+              renderNfcRadar();
+            }
           }
         }
       } catch (_) {}
@@ -15830,10 +15775,10 @@ function showMapVenueCard(v, job, idx) {
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
         <span>${v.website && /work\.ua|olx\.ua|t\.me/i.test(v.website) ? 'Відкрити оголошення' : 'Точка в Google Maps'}</span>
       </a>
-      ${v.phone ? `<button type="button" class="btn btn--out btn--xs" data-map-contact="${v.id}" style="font-weight:700;">${v.phone}</button>` : ''}
+      ${v.phone ? `<button type="button" class="btn btn--out btn--xs" data-map-contact="${escapeHtml(v.id)}" style="font-weight:700;">${escapeHtml(v.phone)}</button>` : ''}
       ${tgUrl ? `<a href="${escapeHtml(tgUrl)}" target="_blank" rel="noopener" class="btn btn--out btn--xs" style="color:#0066FF; font-weight:600;">${v.telegram ? escapeHtml(v.telegram) : 'Telegram'}</a>` : ''}
-      <a href="${instaUrl}" target="_blank" rel="noopener" class="btn btn--out btn--xs nfc-insta-link" data-nfc-insta="true" data-job="${job?.id}" data-venue="${v.id}" data-href="${instaUrl}" style="color:${cleanInsta ? '#E1306C' : 'var(--muted)'}; border-color:${cleanInsta ? '#E1306C' : 'var(--border)'}; font-weight:600;">
-        ${cleanInsta ? '@' + cleanInsta : 'Insta пошук'}
+      <a href="${safeHttpUrl(instaUrl)}" target="_blank" rel="noopener" class="btn btn--out btn--xs nfc-insta-link" data-nfc-insta="true" data-job="${escapeHtml(job?.id || '')}" data-venue="${escapeHtml(v.id)}" data-href="${safeHttpUrl(instaUrl)}" style="color:${cleanInsta ? '#E1306C' : 'var(--muted)'}; border-color:${cleanInsta ? '#E1306C' : 'var(--border)'}; font-weight:600;">
+        ${cleanInsta ? '@' + escapeHtml(cleanInsta) : 'Insta пошук'}
       </a>
     </div>
 
@@ -15956,10 +15901,10 @@ function openDocumentsHub(client = null) {
 
 function renderRequisitesTab() {
   const req = state.requisites || {};
-  const recipient = req.recipient || 'Залізко Денис Олександрович';
-  const iban = req.iban || 'UA683220010000026007300123456';
-  const edrpou = req.edrpou || '3624800000';
-  const bank = req.bank || 'monobank (АТ «УНІВЕРСАЛ БАНК»)';
+  const recipient = req.recipient || '';
+  const iban = req.iban || '';
+  const edrpou = req.edrpou || '';
+  const bank = req.bank || 'monobank';
   const purpose = req.purpose || 'Оплата за інформаційно-рекламні послуги згідно домовленості';
 
   // Form inputs
@@ -15987,9 +15932,9 @@ function formatRequisitesMessage({ recipient, iban, edrpou, bank, purpose }) {
 }
 
 function sendInvoiceToTelegram() {
-  const recipient = (document.getElementById('reqRecipientInput')?.value || state.requisites?.recipient || 'Залізко Сергій Олександрович').trim();
-  const iban = (document.getElementById('reqIbanInput')?.value || state.requisites?.iban || 'UA973220010000026204340005801').trim();
-  const edrpou = (document.getElementById('reqEdrpouInput')?.value || state.requisites?.edrpou || '2890111216').trim();
+  const recipient = (document.getElementById('reqRecipientInput')?.value || state.requisites?.recipient || '').trim();
+  const iban = (document.getElementById('reqIbanInput')?.value || state.requisites?.iban || '').trim();
+  const edrpou = (document.getElementById('reqEdrpouInput')?.value || state.requisites?.edrpou || '').trim();
   const bank = (document.getElementById('reqBankInput')?.value || state.requisites?.bank || 'monobank').trim();
   const purpose = (document.getElementById('reqPurposeInput')?.value || state.requisites?.purpose || 'Оплата за інформаційно-рекламні послуги згідно домовленості').trim();
 
@@ -16004,9 +15949,9 @@ function sendInvoiceToTelegram() {
 }
 
 function copyRequisitesToClipboard() {
-  const recipient = (document.getElementById('reqRecipientInput')?.value || state.requisites?.recipient || 'Залізко Сергій Олександрович').trim();
-  const iban = (document.getElementById('reqIbanInput')?.value || state.requisites?.iban || 'UA973220010000026204340005801').trim();
-  const edrpou = (document.getElementById('reqEdrpouInput')?.value || state.requisites?.edrpou || '2890111216').trim();
+  const recipient = (document.getElementById('reqRecipientInput')?.value || state.requisites?.recipient || '').trim();
+  const iban = (document.getElementById('reqIbanInput')?.value || state.requisites?.iban || '').trim();
+  const edrpou = (document.getElementById('reqEdrpouInput')?.value || state.requisites?.edrpou || '').trim();
   const bank = (document.getElementById('reqBankInput')?.value || state.requisites?.bank || 'monobank').trim();
   const purpose = (document.getElementById('reqPurposeInput')?.value || state.requisites?.purpose || 'Оплата за інформаційно-рекламні послуги згідно домовленості').trim();
 
@@ -16023,9 +15968,9 @@ function copyRequisitesToClipboard() {
 }
 
 function saveCustomRequisites() {
-  const recipient = (document.getElementById('reqRecipientInput')?.value || '').trim() || 'Залізко Сергій Олександрович';
-  const iban = (document.getElementById('reqIbanInput')?.value || '').trim() || 'UA973220010000026204340005801';
-  const edrpou = (document.getElementById('reqEdrpouInput')?.value || '').trim() || '2890111216';
+  const recipient = (document.getElementById('reqRecipientInput')?.value || '').trim();
+  const iban = (document.getElementById('reqIbanInput')?.value || '').trim();
+  const edrpou = (document.getElementById('reqEdrpouInput')?.value || '').trim();
   const bank = (document.getElementById('reqBankInput')?.value || '').trim() || 'monobank';
   const purpose = (document.getElementById('reqPurposeInput')?.value || '').trim() || 'Оплата за інформаційно-рекламні послуги згідно домовленості';
 
@@ -17005,9 +16950,9 @@ function getDefaultNfcOutreachState() {
     warmupMode: 'warmup',
     dayKey: new Date().toISOString().slice(0, 10),
     accounts: {
-      tg1: { id: 'tg1', platform: 'telegram', label: 'TG: @denis_nfc_developing', handle: '@denis_nfc_developing', hasSession: true, enabled: true, sentToday: 0 },
-      tg2: { id: 'tg2', platform: 'telegram', label: 'TG: @denis_DWS_owner', handle: '@denis_DWS_owner', hasSession: true, enabled: true, sentToday: 0 },
-      ig1: { id: 'ig1', platform: 'instagram', label: 'IG: @denis__zalizko', handle: '@denis__zalizko', hasSession: true, enabled: true, sentToday: 0 }
+      tg1: { id: 'tg1', platform: 'telegram', label: 'Telegram #1', handle: '', hasSession: true, enabled: true, sentToday: 0 },
+      tg2: { id: 'tg2', platform: 'telegram', label: 'Telegram #2', handle: '', hasSession: true, enabled: true, sentToday: 0 },
+      ig1: { id: 'ig1', platform: 'instagram', label: 'Instagram #1', handle: '', hasSession: true, enabled: true, sentToday: 0 }
     },
     campaigns: {}
   };
@@ -17022,12 +16967,9 @@ function ensureClientAccountDefaults(st) {
   if (!st.accounts.tg1) st.accounts.tg1 = {};
   if (!st.accounts.tg2) st.accounts.tg2 = {};
   if (!st.accounts.ig1) st.accounts.ig1 = {};
-  if (!st.accounts.tg1.handle) st.accounts.tg1.handle = '@denis_nfc_developing';
-  if (!st.accounts.tg2.handle) st.accounts.tg2.handle = '@denis_DWS_owner';
-  if (!st.accounts.ig1.handle) st.accounts.ig1.handle = '@denis__zalizko';
-  st.accounts.tg1.label = 'TG: @denis_nfc_developing';
-  st.accounts.tg2.label = 'TG: @denis_DWS_owner';
-  st.accounts.ig1.label = 'IG: @denis__zalizko';
+  st.accounts.tg1.label = st.accounts.tg1.handle ? ('TG: ' + st.accounts.tg1.handle) : 'Telegram #1';
+  st.accounts.tg2.label = st.accounts.tg2.handle ? ('TG: ' + st.accounts.tg2.handle) : 'Telegram #2';
+  st.accounts.ig1.label = st.accounts.ig1.handle ? ('IG: ' + st.accounts.ig1.handle) : 'Instagram #1';
   st.accounts.tg1.hasSession = true;
   st.accounts.tg2.hasSession = true;
   st.accounts.ig1.hasSession = true;
@@ -17501,232 +17443,8 @@ function selectNextLocalNfcStep(campaign) {
   };
 }
 
-async function syncNfcOutreachViaCloudKv(action = 'status', payload = {}) {
-  const kvUrl = typeof getCloudKvNfcOutreachUrl === 'function' ? getCloudKvNfcOutreachUrl() : '';
-  if (!kvUrl) return null;
-
-  const sep = kvUrl.includes('?') ? '&' : '?';
-  let cloud = null;
-  try {
-    const getRes = await fetch(`${kvUrl}${sep}_t=${Date.now()}`, {
-      method: 'GET',
-      headers: { 'Accept': 'application/json' }
-    });
-    if (getRes.ok) {
-      cloud = await getRes.json().catch(() => null);
-    }
-  } catch (_) {}
-
-  if (!cloud || typeof cloud !== 'object') {
-    const def = getDefaultNfcOutreachState();
-    cloud = {
-      config: {
-        warmupMode: def.warmupMode,
-        tgIntervalMinutes: 10,
-        igIntervalMinutes: 3,
-        accounts: def.accounts
-      },
-      activeJobId: null,
-      campaigns: {},
-      updatedAt: 0
-    };
-  }
-  if (!cloud.config) cloud.config = {};
-  if (!cloud.config.accounts) cloud.config.accounts = getDefaultNfcOutreachState().accounts;
-  if (!cloud.campaigns || typeof cloud.campaigns !== 'object') cloud.campaigns = {};
-
-  if (action === 'status') {
-    mergeNfcOutreachRemoteState(cloud);
-    return { success: true, ...cloud };
-  }
-
-  const now = Date.now();
-  const targetJobId = String(payload.jobId || payload.job?.id || '');
-
-  if (action === 'config') {
-    if (payload.warmupMode === 'warmup' || payload.warmupMode === 'warmed') {
-      cloud.config.warmupMode = payload.warmupMode;
-      const tgLimit = payload.warmupMode === 'warmed' ? 20 : 10;
-      if (cloud.config.accounts.tg1) cloud.config.accounts.tg1.dailyLimit = tgLimit;
-      if (cloud.config.accounts.tg2) cloud.config.accounts.tg2.dailyLimit = tgLimit;
-    }
-    if (payload.accounts && typeof payload.accounts === 'object') {
-      ['tg1', 'tg2', 'ig1'].forEach(k => {
-        if (payload.accounts[k]) {
-          cloud.config.accounts[k] = {
-            ...(cloud.config.accounts[k] || {}),
-            ...payload.accounts[k],
-            hasSession: true
-          };
-        }
-      });
-    }
-  } else if (action === 'start-custom') {
-    const rawNames = Array.isArray(payload.names) ? payload.names : (payload.job?.items || []).map(i => i?.name).filter(Boolean);
-    const city = String(payload.city !== undefined ? payload.city : (payload.job?.city || '')).trim();
-    const title = String(payload.title || payload.job?.cluster || `Власний список (${rawNames.length})`).trim();
-    const jid = targetJobId || `nfc_custom_${now}`;
-    const items = rawNames.map((name, idx) => ({
-      id: `custom_${jid}_${idx}`,
-      venueId: `custom_${jid}_${idx}`,
-      name: String(name || '').trim(),
-      city,
-      username: 'Пошук TG/IG...',
-      tgTarget: '',
-      igTarget: '',
-      phone: '',
-      website: '',
-      channel: 'pending',
-      needsDiscovery: true,
-      discoveryState: 'pending',
-      accountId: '',
-      accountLabel: '',
-      templateIndex: idx % 10,
-      messageSent: '',
-      sendState: 'queued',
-      sentAt: null,
-      peerId: '',
-      result: 'Пошук контактів...',
-      lastReplyText: '',
-      repliedAt: null
-    }));
-
-    cloud.campaigns[jid] = {
-      jobId: jid,
-      title,
-      city: city || 'Україна',
-      isCustomList: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: now,
-      status: 'running',
-      currentStage: 'tg1',
-      nextSendAt: now + 500,
-      cooldownUntil: null,
-      forceImmediateSend: true,
-      items
-    };
-    cloud.activeJobId = jid;
-  } else if (action === 'start' || action === 'init-table') {
-    const job = payload.job || {};
-    const jid = targetJobId;
-    if (jid) {
-      const startNow = action === 'start';
-      const existing = cloud.campaigns[jid];
-      const existingById = new Map((existing?.items || []).map(it => [String(it.id || it.venueId), it]));
-      const venues = Array.isArray(job.items) ? job.items : [];
-      const items = [];
-      venues.forEach((v, idx) => {
-        const vid = String(v.id || `v_${idx}`);
-        if (existingById.has(vid)) {
-          const ex = existingById.get(vid);
-          if (startNow && ex.sendState === 'failed') {
-            ex.sendState = 'queued';
-            ex.result = 'Ігнор / не відповідає';
-          }
-          items.push(ex);
-          return;
-        }
-        const info = extractNfcVenueOutreachInfo(v);
-        if (!info.channel && !v.needsDiscovery) return;
-        const tgTarget = info.tgHandle ? `@${info.tgHandle}` : (info.normPhone || '');
-        const igTarget = info.igHandle ? `@${info.igHandle}` : '';
-        items.push({
-          id: vid,
-          venueId: vid,
-          name: String(v.name || 'Заклад').trim(),
-          city: String(job.city || v.city || '').trim(),
-          username: tgTarget || igTarget || 'Пошук TG/IG...',
-          tgTarget,
-          igTarget,
-          channel: info.channel || 'pending',
-          needsDiscovery: Boolean(v.needsDiscovery && !info.channel),
-          discoveryState: info.channel ? 'found' : 'pending',
-          accountId: '',
-          accountLabel: '',
-          templateIndex: idx % 10,
-          messageSent: '',
-          sendState: 'queued',
-          sentAt: null,
-          peerId: '',
-          result: info.channel ? 'Ігнор / не відповідає' : 'Пошук контактів...',
-          lastReplyText: '',
-          repliedAt: null
-        });
-      });
-
-      if (!existing) {
-        cloud.campaigns[jid] = {
-          jobId: jid,
-          title: String(job.cluster || job.niche || job.categoryLabel || job.query || 'Заклади NFC').trim(),
-          city: String(job.city || 'Київ').trim(),
-          createdAt: new Date().toISOString(),
-          updatedAt: now,
-          status: startNow ? 'running' : 'idle',
-          currentStage: 'tg1',
-          nextSendAt: startNow ? now + 500 : null,
-          cooldownUntil: null,
-          forceImmediateSend: startNow,
-          items
-        };
-      } else {
-        if (items.length > 0) existing.items = items;
-        existing.updatedAt = now;
-        if (startNow) {
-          existing.status = 'running';
-          existing.forceImmediateSend = true;
-          existing.nextSendAt = now + 500;
-        }
-      }
-      if (startNow) cloud.activeJobId = jid;
-    }
-  } else if (action === 'pause' && targetJobId && cloud.campaigns[targetJobId]) {
-    cloud.campaigns[targetJobId].status = 'paused';
-    cloud.campaigns[targetJobId].forceImmediateSend = false;
-    cloud.campaigns[targetJobId].nextSendAt = null;
-    cloud.campaigns[targetJobId].updatedAt = now;
-  } else if (action === 'resume' && targetJobId && cloud.campaigns[targetJobId]) {
-    cloud.campaigns[targetJobId].status = 'running';
-    cloud.campaigns[targetJobId].forceImmediateSend = true;
-    cloud.campaigns[targetJobId].nextSendAt = now + 500;
-    cloud.campaigns[targetJobId].updatedAt = now;
-    cloud.activeJobId = targetJobId;
-  } else if ((action === 'finish' || action === 'stop') && targetJobId && cloud.campaigns[targetJobId]) {
-    cloud.campaigns[targetJobId].status = 'completed';
-    cloud.campaigns[targetJobId].currentStage = 'done';
-    cloud.campaigns[targetJobId].forceImmediateSend = false;
-    cloud.campaigns[targetJobId].nextSendAt = null;
-    cloud.campaigns[targetJobId].cooldownUntil = null;
-    cloud.campaigns[targetJobId].updatedAt = now;
-    if (String(cloud.activeJobId) === targetJobId) cloud.activeJobId = null;
-  } else if (action === 'step' && targetJobId && cloud.campaigns[targetJobId]) {
-    cloud.campaigns[targetJobId].status = 'running';
-    cloud.campaigns[targetJobId].forceImmediateSend = true;
-    cloud.campaigns[targetJobId].nextSendAt = now;
-    cloud.campaigns[targetJobId].updatedAt = now;
-    cloud.activeJobId = targetJobId;
-  } else if (action === 'update-result' && targetJobId && cloud.campaigns[targetJobId]) {
-    const camp = cloud.campaigns[targetJobId];
-    const tId = String(payload.itemId || payload.venueId || '');
-    const it = (camp.items || []).find(x => String(x.id || x.venueId) === tId);
-    if (it && payload.result) {
-      it.result = payload.result;
-      it.repliedAt = new Date().toISOString();
-      camp.updatedAt = now;
-    }
-  }
-
-  cloud.updatedAt = now;
-  try {
-    const putRes = await fetch(kvUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify(cloud)
-    });
-    if (putRes.ok) {
-      mergeNfcOutreachRemoteState(cloud);
-      return { success: true, ...cloud };
-    }
-  } catch (_) {}
+async function syncNfcOutreachViaCloudKv() {
+  // Direct browser KV access disabled for security; all sync runs via authenticated /api/nfc-outreach
   return null;
 }
 
@@ -17927,7 +17645,7 @@ function renderNfcAutoOutreachModal() {
     } else if (step.action === 'completed') {
       stageEl.textContent = 'Усі контакти цього збору успішно опрацьовано.';
     } else {
-      stageEl.textContent = 'Послідовність: @denis_nfc_developing (10 хв) -> @denis_DWS_owner (10 хв) -> @denis__zalizko (3 хв)';
+      stageEl.textContent = 'Послідовність: TG #1 (10 хв) -> TG #2 (10 хв) -> IG #1 (3 хв)';
     }
   }
 
@@ -17962,11 +17680,11 @@ function renderNfcAutoOutreachModal() {
   }
 
   const inpTg1 = document.getElementById('nfcAccTg1Handle');
-  if (inpTg1 && document.activeElement !== inpTg1) inpTg1.value = accs.tg1.handle || '@denis_nfc_developing';
+  if (inpTg1 && document.activeElement !== inpTg1) inpTg1.value = accs.tg1.handle || '';
   const inpTg2 = document.getElementById('nfcAccTg2Handle');
-  if (inpTg2 && document.activeElement !== inpTg2) inpTg2.value = accs.tg2.handle || '@denis_DWS_owner';
+  if (inpTg2 && document.activeElement !== inpTg2) inpTg2.value = accs.tg2.handle || '';
   const inpIg1 = document.getElementById('nfcAccIg1Handle');
-  if (inpIg1 && document.activeElement !== inpIg1) inpIg1.value = accs.ig1.handle || '@denis__zalizko';
+  if (inpIg1 && document.activeElement !== inpIg1) inpIg1.value = accs.ig1.handle || '';
 
   const toggleBtn = document.getElementById('nfcOutreachToggleRunBtn');
   if (toggleBtn) {

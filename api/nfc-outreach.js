@@ -10,6 +10,7 @@ import {
   executeNextOutreachSend,
   handleIncomingLeadReply
 } from '../backend/outreach/nfcOutreachEngine.js';
+import { requireAuth, applySecurityHeaders } from '../backend/security/auth.js';
 
 function decorateOutreachConfig(config) {
   const cfg = JSON.parse(JSON.stringify(config || {}));
@@ -17,20 +18,20 @@ function decorateOutreachConfig(config) {
   if (accs.tg1) {
     accs.tg1.hasSession = true;
     if (!accs.tg1.handle) {
-      accs.tg1.handle = '@denis_nfc_developing';
+      accs.tg1.handle = process.env.TELEGRAM_USERNAME_1 || '';
     }
   }
   if (accs.tg2) {
     accs.tg2.hasSession = true;
     if (!accs.tg2.handle) {
-      accs.tg2.handle = process.env.TELEGRAM_USERNAME_2 || '@denis_DWS_owner';
+      accs.tg2.handle = process.env.TELEGRAM_USERNAME_2 || '';
     }
     delete accs.tg2.sessionString;
   }
   if (accs.ig1) {
     accs.ig1.hasSession = true;
     if (!accs.ig1.handle) {
-      accs.ig1.handle = process.env.INSTAGRAM_USERNAME || '@denis__zalizko';
+      accs.ig1.handle = process.env.INSTAGRAM_USERNAME || '';
     }
     delete accs.ig1.sessionCookie;
   }
@@ -38,13 +39,14 @@ function decorateOutreachConfig(config) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  applySecurityHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+
+  const session = requireAuth(req, res, { ownerOnly: true, rateBucket: 'outreach', maxHits: 90 });
+  if (!session) return;
 
   try {
     const action = String(req.query?.action || req.body?.action || 'status').trim();

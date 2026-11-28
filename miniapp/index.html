@@ -126,9 +126,9 @@
   <link rel="apple-touch-icon" href="assets/app-avatar.png">
   
   <!-- Leaflet Interactive Maps CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
   
-  <link rel="stylesheet" href="css/app.css?v=4.8.36">
+  <link rel="stylesheet" href="css/app.css?v=4.9.0">
   <link rel="icon" type="image/png" href="assets/app-avatar.png">
 </head>
 <body class="light-theme">
@@ -141,7 +141,7 @@
   </div>
 
   <!-- MASTER ACCESS GATEKEEPER LOCK SCREEN (ОДНОРАЗОВИЙ ВХІД ЗА СЕКРЕТНИМ КОДОМ) -->
-  <div id="masterGatekeeperScreen" class="master-gatekeeper-overlay" style="display: none;">
+  <div id="masterGatekeeperScreen" class="master-gatekeeper-overlay" style="display: flex;">
     <div class="master-gatekeeper-card">
       <div class="gatekeeper-avatar-wrap">
         <img src="assets/app-avatar.png" alt="DWSLead" class="gatekeeper-avatar-img" />
@@ -736,17 +736,17 @@
 
           <div class="form-group mb-2">
             <label class="form-sublabel">ОТРИМУВАЧ (ПІБ):</label>
-            <input type="text" id="reqRecipientInput" class="form-input" placeholder="Залізко Сергій Олександрович" value="Залізко Сергій Олександрович">
+            <input type="text" id="reqRecipientInput" class="form-input" placeholder="ПІБ отримувача / ФОП" value="">
           </div>
 
           <div class="form-group mb-2">
             <label class="form-sublabel">IBAN РАХУНОК:</label>
-            <input type="text" id="reqIbanInput" class="form-input" style="font-family: monospace; font-weight: 700; color: var(--text-color, #111827); letter-spacing: 0.5px;" placeholder="UA973220010000026204340005801" value="UA973220010000026204340005801">
+            <input type="text" id="reqIbanInput" class="form-input" style="font-family: monospace; font-weight: 700; color: var(--text-color, #111827); letter-spacing: 0.5px;" placeholder="UA000000000000000000000000000" value="">
           </div>
 
           <div class="form-group mb-2">
             <label class="form-sublabel">РНОКПП (ІПН) / ЄДРПОУ:</label>
-            <input type="text" id="reqEdrpouInput" class="form-input" placeholder="2890111216" value="2890111216">
+            <input type="text" id="reqEdrpouInput" class="form-input" placeholder="0000000000" value="">
           </div>
 
           <div class="form-group mb-2">
@@ -2500,40 +2500,40 @@
           <!-- 1. Telegram #1 -->
           <div class="outreach-acc-card">
             <div class="outreach-acc-head">
-              <span class="outreach-acc-name">1. Telegram: @denis_nfc_developing (10 хв)</span>
+              <span class="outreach-acc-name">1. Telegram Акаунт #1 (10 хв)</span>
               <span id="nfcAccTg1Count" style="font-size: 0.75rem; font-weight: 800; color: var(--black);">0 / 10 сьогодні</span>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-              <span id="nfcAccTg1Status" style="font-size: 0.72rem; font-weight: 700; color: #10B981;">Сесія: Підключено</span>
-              <span style="font-size: 0.72rem; font-weight: 700; color: var(--black);">+1 667-395-0892</span>
+              <span id="nfcAccTg1Status" style="font-size: 0.72rem; font-weight: 700; color: #10B981;">Сесія: Активна</span>
+              <span style="font-size: 0.72rem; font-weight: 700; color: var(--black);">MTProto #1</span>
             </div>
-            <input type="text" id="nfcAccTg1Handle" class="form-input" value="@denis_nfc_developing" placeholder="@denis_nfc_developing" style="padding: 8px 10px; font-size: 0.8rem; font-weight: 700;">
+            <input type="text" id="nfcAccTg1Handle" class="form-input" value="" placeholder="@username першого ТГ акаунта" style="padding: 8px 10px; font-size: 0.8rem; font-weight: 700;">
           </div>
 
           <!-- 2. Telegram #2 -->
           <div class="outreach-acc-card">
             <div class="outreach-acc-head">
-              <span class="outreach-acc-name">2. Telegram: @denis_DWS_owner (10 хв)</span>
+              <span class="outreach-acc-name">2. Telegram Акаунт #2 (10 хв)</span>
               <span id="nfcAccTg2Count" style="font-size: 0.75rem; font-weight: 800; color: var(--black);">0 / 10 сьогодні</span>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-              <span id="nfcAccTg2Status" style="font-size: 0.72rem; font-weight: 700; color: #10B981;">Сесія: Підключено</span>
-              <span style="font-size: 0.72rem; font-weight: 700; color: var(--black);">+1 667-405-5467</span>
+              <span id="nfcAccTg2Status" style="font-size: 0.72rem; font-weight: 700; color: #10B981;">Сесія: Активна</span>
+              <span style="font-size: 0.72rem; font-weight: 700; color: var(--black);">MTProto #2</span>
             </div>
-            <input type="text" id="nfcAccTg2Handle" class="form-input" value="@denis_DWS_owner" placeholder="@denis_DWS_owner" style="padding: 8px 10px; font-size: 0.8rem; font-weight: 700;">
+            <input type="text" id="nfcAccTg2Handle" class="form-input" value="" placeholder="@username другого ТГ акаунта" style="padding: 8px 10px; font-size: 0.8rem; font-weight: 700;">
           </div>
 
           <!-- 3. Instagram #1 -->
           <div class="outreach-acc-card">
             <div class="outreach-acc-head">
-              <span class="outreach-acc-name">3. Instagram: @denis__zalizko (3 хв)</span>
+              <span class="outreach-acc-name">3. Instagram Акаунт #1 (3 хв)</span>
               <span id="nfcAccIg1Count" style="font-size: 0.75rem; font-weight: 800; color: var(--black);">0 / 30 сьогодні</span>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-              <span id="nfcAccIg1Status" style="font-size: 0.72rem; font-weight: 700; color: #10B981;">Сесія: Підключено</span>
+              <span id="nfcAccIg1Status" style="font-size: 0.72rem; font-weight: 700; color: #10B981;">Сесія: Активна</span>
               <span style="font-size: 0.72rem; font-weight: 700; color: var(--black);">Direct (30/день)</span>
             </div>
-            <input type="text" id="nfcAccIg1Handle" class="form-input" value="@denis__zalizko" placeholder="@denis__zalizko" style="padding: 8px 10px; font-size: 0.8rem; font-weight: 700;">
+            <input type="text" id="nfcAccIg1Handle" class="form-input" value="" placeholder="@username Instagram акаунта" style="padding: 8px 10px; font-size: 0.8rem; font-weight: 700;">
           </div>
         </div>
 
@@ -2698,8 +2698,8 @@
   </div>
 
   <!-- Leaflet Interactive Maps JS Engine -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="js/app.js?v=4.8.36"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script src="js/app.js?v=4.9.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

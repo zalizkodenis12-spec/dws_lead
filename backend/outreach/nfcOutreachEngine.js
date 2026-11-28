@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { getPrimaryMtprotoClient } from '../parser/monitor.js';
+import { safeExternalFetch } from '../security/ssrfGuard.js';
 
 dotenv.config();
 
@@ -13,14 +14,13 @@ const OUTREACH_DB_PATH = process.env.VERCEL
   ? '/tmp/dws-nfc-outreach.json'
   : path.join(DB_DIR, 'nfc-outreach.json');
 
-const CLOUD_KV_STORE_ID = 'sJ4EPV4bcEMHAhMJi';
 const CLOUD_OUTREACH_RECORD = 'nfc_outreach_state';
-const DEFAULT_APIFY_TOKEN = Buffer.from('YXBpZnlfYXBpX1gzM1I4NEsyWDJia2ZNZjdYQWZrQ1R5RU1rblNiSTR4dXVmWA==', 'base64').toString('utf8');
 
 export function getCloudKvOutreachUrl() {
-  const token = (process.env.APIFY_TOKEN || DEFAULT_APIFY_TOKEN || '').trim();
-  if (!token) return '';
-  return `https://api.apify.com/v2/key-value-stores/${CLOUD_KV_STORE_ID}/records/${CLOUD_OUTREACH_RECORD}?token=${encodeURIComponent(token)}`;
+  const token = String(process.env.APIFY_TOKEN || '').trim();
+  const storeId = String(process.env.CLOUD_KV_STORE_ID || '').trim();
+  if (!token || !storeId) return '';
+  return `https://api.apify.com/v2/key-value-stores/${encodeURIComponent(storeId)}/records/${CLOUD_OUTREACH_RECORD}?token=${encodeURIComponent(token)}`;
 }
 
 export const NFC_TG_CONFIRM_TEMPLATES = [
@@ -929,7 +929,7 @@ async function dispatchInstagramDirectMessage(item, messageText) {
     await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36');
 
     const sessVal = sessionCookie.replace(/^.*sessionid=/, '').split(';')[0].trim();
-    const dsUserId = decodeURIComponent(sessVal).match(/^(\d+):/)?.[1] || '67526535310';
+    const dsUserId = decodeURIComponent(sessVal).match(/^(\d+):/)?.[1] || '';
 
     await page.setCookie(
       { name: 'sessionid', value: sessVal, domain: '.instagram.com', path: '/', httpOnly: true, secure: true },
@@ -1384,12 +1384,12 @@ async function fetchExternalBioLinks(urls, maxLinks = 2) {
   const uniqueUrls = Array.from(new Set((urls || []).filter(u => /^https?:\/\//i.test(u)))).slice(0, maxLinks);
   for (const url of uniqueUrls) {
     try {
-      const res = await fetch(url, {
+      const res = await safeExternalFetch(url, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/128.0.0.0 Safari/537.36' },
         signal: AbortSignal.timeout(4000)
       });
       if (!res.ok) continue;
-      const html = await res.text();
+      const html = res.text;
       const ext = extractSocialHandlesFromHtml(html, url);
       ext.igHandles.forEach(h => igSet.add(h));
       ext.tgHandles.forEach(h => tgSet.add(h));
@@ -1519,12 +1519,12 @@ async function lookupGoogleMapsSinglePlace(venueName, city) {
 
       if (!/instagram\.com|t\.me/i.test(result.website) && /^https?:\/\//i.test(result.website)) {
         try {
-          const siteRes = await fetch(result.website, {
+          const siteRes = await safeExternalFetch(result.website, {
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/128.0.0.0 Safari/537.36' },
             signal: AbortSignal.timeout(4800)
           });
           if (siteRes.ok) {
-            const siteHtml = await siteRes.text();
+            const siteHtml = siteRes.text;
             const extracted = extractSocialHandlesFromHtml(siteHtml, result.website);
             result.igHandles.push(...extracted.igHandles);
             result.tgHandles.push(...extracted.tgHandles);
@@ -1666,7 +1666,7 @@ async function discoverAndVerifyInstagramAndWebWithChrome(venueName, city, gm, i
       // Phase 2: Authenticated Instagram Drawer Search + Real Profile Inspection
       if (sessionCookie) {
         const sessVal = sessionCookie.replace(/^.*sessionid=/, '').split(';')[0].trim();
-        const dsUserId = decodeURIComponent(sessVal).match(/^(\d+):/)?.[1] || '67526535310';
+        const dsUserId = decodeURIComponent(sessVal).match(/^(\d+):/)?.[1] || '';
         await page.setCookie(
           { name: 'sessionid', value: sessVal, domain: '.instagram.com', path: '/', httpOnly: true, secure: true },
           { name: 'ds_user_id', value: dsUserId, domain: '.instagram.com', path: '/', secure: true }

@@ -338,12 +338,11 @@ export async function autoSyncToCloud() {
       const { promisify } = await import('util');
       const execAsync = promisify(exec);
 
-      const { stdout: status } = await execAsync('git status --porcelain', { cwd: projectRoot });
-      if (status.includes('leads-data.json') || status.includes('database.json') || status.includes('app.js')) {
-        console.log('[DWS Lead Monitor] 🔄 Виявлено нові ліди! Автоматичний пуш на Vercel...');
-        await execAsync('git add miniapp/leads-data.json backend/db/database.json', { cwd: projectRoot });
-        await execAsync('git commit -m "auto: sync live leads from userbot and exchanges" && git push origin main', { cwd: projectRoot });
-        console.log('[DWS Lead Monitor] 🚀 Нові ліди успішно задеплоєно на Vercel!');
+      const { stdout: status } = await execAsync('git status --porcelain miniapp/leads-data.json', { cwd: projectRoot });
+      if (status.includes('leads-data.json') && process.env.AUTO_GIT_SYNC === 'true') {
+        console.log('[DWS Lead Monitor] Виявлено нові ліди — синхронізація leads-data.json...');
+        await execAsync('git add miniapp/leads-data.json', { cwd: projectRoot });
+        await execAsync('git commit -m "chore: sync leads feed" && git push origin main', { cwd: projectRoot });
       }
     } catch (err) {
       console.warn('[DWS Lead Monitor] Авто-деплой на Vercel:', err.message);
