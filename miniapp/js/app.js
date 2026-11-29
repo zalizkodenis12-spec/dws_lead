@@ -23,6 +23,69 @@ function setStoredAuthToken(tok) {
     if (tok) localStorage.setItem('dws_auth_token', tok);
     else localStorage.removeItem('dws_auth_token');
   } catch {}
+  try {
+    const cs = window.Telegram?.WebApp?.CloudStorage;
+    if (cs && cs.setItem) {
+      if (tok) cs.setItem('dws_auth_token', tok, () => {});
+      else if (cs.removeItem) cs.removeItem('dws_auth_token', () => {});
+    }
+  } catch {}
+}
+
+function getStoredVaultKey() {
+  try {
+    return localStorage.getItem('dws_vault_key') || '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredVaultKey(vk) {
+  try {
+    if (vk) localStorage.setItem('dws_vault_key', vk);
+    else localStorage.removeItem('dws_vault_key');
+  } catch {}
+  try {
+    const cs = window.Telegram?.WebApp?.CloudStorage;
+    if (cs && cs.setItem && vk) {
+      cs.setItem('dws_vault_key', vk, () => {});
+    }
+  } catch {}
+}
+
+function restoreAuthFromTelegramCloudStorage() {
+  return new Promise((resolve) => {
+    const cs = window.Telegram?.WebApp?.CloudStorage;
+    if (!cs || !cs.getItems) {
+      resolve(false);
+      return;
+    }
+    let settled = false;
+    const done = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+    setTimeout(() => done(false), 1200);
+    try {
+      cs.getItems(['dws_auth_token', 'dws_vault_key'], (err, items) => {
+        if (!err && items) {
+          if (items.dws_vault_key && !getStoredVaultKey()) {
+            try { localStorage.setItem('dws_vault_key', items.dws_vault_key); } catch {}
+          }
+          if (items.dws_auth_token && !getStoredAuthToken()) {
+            try { localStorage.setItem('dws_auth_token', items.dws_auth_token); } catch {}
+          }
+          done(true);
+          return;
+        }
+        done(false);
+      });
+    } catch {
+      done(false);
+    }
+  });
 }
 
 window.fetch = async function dwsSecuredFetch(input, init = {}) {
@@ -49,6 +112,10 @@ window.fetch = async function dwsSecuredFetch(input, init = {}) {
   const tgInitData = window.Telegram?.WebApp?.initData || '';
   if (tgInitData && !headers.has('X-Telegram-Init-Data')) {
     headers.set('X-Telegram-Init-Data', tgInitData);
+  }
+  const vk = getStoredVaultKey();
+  if (vk && !headers.has('X-DWS-Key')) {
+    headers.set('X-DWS-Key', vk);
   }
 
   const res = await DWS_NATIVE_FETCH(input, { ...init, headers });
@@ -4176,6 +4243,9 @@ function applyVerifiedAuthPayload(authPayload) {
   if (authPayload.token) {
     setStoredAuthToken(authPayload.token);
   }
+  if (authPayload.vaultKey) {
+    setStoredVaultKey(authPayload.vaultKey);
+  }
   localStorage.setItem('dws_master_unlocked', 'true');
   state.accountKey = authPayload.accountKey || 'member_user';
   state.accountUser = authPayload.accountUser || ('@' + state.accountKey);
@@ -4222,6 +4292,8 @@ async function initMasterGatekeeper() {
     gatekeeper.style.display = 'flex';
     document.body.style.overflow = 'hidden';
   }
+
+  await restoreAuthFromTelegramCloudStorage();
 
   try {
     const checkRes = await fetch('/api/auth', { method: 'GET', cache: 'no-store' });

@@ -10,7 +10,7 @@ dotenv.config();
 
 const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
 const RAW_APP_URL = String(process.env.TELEGRAM_APP_URL || process.env.WEBAPP_URL || 'https://dwslead-miniapp.vercel.app').trim().replace(/\/+$/, '');
-const APP_URL = RAW_APP_URL.includes('?') ? RAW_APP_URL : `${RAW_APP_URL}/?v=4.9.0`;
+const APP_URL = RAW_APP_URL.includes('?') ? RAW_APP_URL : `${RAW_APP_URL}/?v=4.9.1`;
 const ADMIN_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.CHAT_ID || '').trim();
 
 const ALLOWED_CHAT_IDS = new Set(
