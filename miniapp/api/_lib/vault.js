@@ -1,23 +1,17 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const VAULT_FILE = path.join(__dirname, 'vault.enc.json');
+const VAULT_DATA = {
+  "v": 1,
+  "kdf": "scrypt-16384-8-1",
+  "alg": "aes-256-gcm",
+  "salt": "d8708f5645afa327b1c4085987be90f5",
+  "iv": "9c1b61915f23adf709cde6e2",
+  "tag": "302498065b0c293dee4df579014e7482",
+  "ciphertext": "oG2Do9P5K/kptrK+HK0KMoSmjjA5O62gFEdpQBCHixj6uo7svR/HLJd9MASOXVqeM0mN72OhBa7CaXtX5c0BfudMmF5sVlWNR6K54hlxyEuW7EQhdkvDnAyvt1StjMiBItejHWGXFyMQKAzlWVll+b+KGB+ikbUNdks8NsWcR2NWGEBucQTnQe8knx6+RA4IRH+gRyvypB18X/4hGzYujmFP1cZfAxUiov2glLOV5+Dqqk8Q8xQEv3o0UJPIjsCL6W7vH6L4UAyhyZoyeo2Vt6wdu+cje6UOP0Qd1MaCIMkjJZfqj/6ryKCUuSHDIMJg04oihxpyl86KFTr2ntBKhvYzJhtIMMnFchrWplrYas4Ba1yRKKgLRnMAhkiwMfhmWW48r54fAx3PhltOSJYmpOVswV1wHuLYHU5ZnHttZSNIVgZPpwhcTyUoksKFk4bdja2D2qzzi47LMZ9ePOupEDeBtsDgc1c5sO2RMBBW4N45UATDzeXxD/HChJeHOYvQqdclnvmy/rMM0szG1ttMjt2K6akuGvvqiMJKR7GldG+VPFMmyVupLX2BWb1Zs5lLDI0fnfVm1cEaqYaxSHl1YKD4gfyDgf5lBeggncpF7VjQpNpK8W2vS5MMXNj0mhWKjnIBSUS++nOFpIuTLqSALRDWQV7baxodHMi8eYFDJeRt8y4t6j7mg6E661aHlwoT22LRhKsYvFoZCcbeWC2nCBtP"
+};
 
 let cachedVaultSecrets = null;
 let cachedVaultKeyB64 = '';
-
-function loadVaultJson() {
-  try {
-    if (!fs.existsSync(VAULT_FILE)) return null;
-    return JSON.parse(fs.readFileSync(VAULT_FILE, 'utf8'));
-  } catch {
-    return null;
-  }
-}
 
 export function deriveVaultKeyFromMasterCode(code, saltHex) {
   const cleanCode = String(code || '').trim();
@@ -28,18 +22,17 @@ export function deriveVaultKeyFromMasterCode(code, saltHex) {
 
 export function decryptVaultWithRawKey(keyBuf) {
   if (!Buffer.isBuffer(keyBuf) || keyBuf.length !== 32) return null;
-  const vault = loadVaultJson();
-  if (!vault || !vault.iv || !vault.tag || !vault.ciphertext) return null;
+  if (!VAULT_DATA || !VAULT_DATA.iv || !VAULT_DATA.tag || !VAULT_DATA.ciphertext) return null;
 
   try {
     const decipher = crypto.createDecipheriv(
       'aes-256-gcm',
       keyBuf,
-      Buffer.from(vault.iv, 'hex')
+      Buffer.from(VAULT_DATA.iv, 'hex')
     );
-    decipher.setAuthTag(Buffer.from(vault.tag, 'hex'));
+    decipher.setAuthTag(Buffer.from(VAULT_DATA.tag, 'hex'));
     const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(vault.ciphertext, 'base64')),
+      decipher.update(Buffer.from(VAULT_DATA.ciphertext, 'base64')),
       decipher.final()
     ]);
     const parsed = JSON.parse(decrypted.toString('utf8'));
@@ -53,9 +46,8 @@ export function decryptVaultWithRawKey(keyBuf) {
 }
 
 export function unlockVaultWithMasterCode(inputCode) {
-  const vault = loadVaultJson();
-  if (!vault || !vault.salt) return null;
-  const keyBuf = deriveVaultKeyFromMasterCode(inputCode, vault.salt);
+  if (!VAULT_DATA || !VAULT_DATA.salt) return null;
+  const keyBuf = deriveVaultKeyFromMasterCode(inputCode, VAULT_DATA.salt);
   if (!keyBuf) return null;
   const secrets = decryptVaultWithRawKey(keyBuf);
   if (!secrets) return null;
@@ -81,11 +73,9 @@ export function unlockVaultWithKeyHeader(vaultKeyB64) {
 }
 
 export function getEffectiveSecrets(req = null) {
-  // 1. Try request X-DWS-Key header (0.05ms AES-GCM verification & unlock on stateless Vercel cold-starts)
   const headerKey = req?.headers?.['x-dws-key'];
   let vaultSecrets = headerKey ? unlockVaultWithKeyHeader(headerKey) : cachedVaultSecrets;
 
-  // 2. If not unlocked yet and MASTER_ACCESS_CODE is in process.env (local PC or configured env), unlock once
   if (!vaultSecrets && process.env.MASTER_ACCESS_CODE) {
     const res = unlockVaultWithMasterCode(process.env.MASTER_ACCESS_CODE);
     if (res) vaultSecrets = res.secrets;
