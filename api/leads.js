@@ -6,7 +6,7 @@ import { db } from '../backend/db/db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const STATIC_LEADS_PATH = path.join(__dirname, '..', 'miniapp', 'leads-data.json');
+const STATIC_LEADS_PATH = path.join(__dirname, '..', 'miniapp', 'api', '_data', 'leads-data.json');
 
 export default async function handler(req, res) {
   applySecurityHeaders(req, res);

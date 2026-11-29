@@ -338,10 +338,10 @@ export async function autoSyncToCloud() {
       const { promisify } = await import('util');
       const execAsync = promisify(exec);
 
-      const { stdout: status } = await execAsync('git status --porcelain miniapp/leads-data.json', { cwd: projectRoot });
+      const { stdout: status } = await execAsync('git status --porcelain miniapp/api/_data/leads-data.json', { cwd: projectRoot });
       if (status.includes('leads-data.json') && process.env.AUTO_GIT_SYNC === 'true') {
         console.log('[DWS Lead Monitor] Виявлено нові ліди — синхронізація leads-data.json...');
-        await execAsync('git add miniapp/leads-data.json', { cwd: projectRoot });
+        await execAsync('git add miniapp/api/_data/leads-data.json', { cwd: projectRoot });
         await execAsync('git commit -m "chore: sync leads feed" && git push origin main', { cwd: projectRoot });
       }
     } catch (err) {

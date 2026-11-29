@@ -5,7 +5,7 @@ import { requireAuth, applySecurityHeaders } from './_lib/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const STATIC_LEADS_PATH = path.join(__dirname, '..', 'leads-data.json');
+const STATIC_LEADS_PATH = path.join(__dirname, '_data', 'leads-data.json');
 
 export default async function handler(req, res) {
   applySecurityHeaders(req, res);

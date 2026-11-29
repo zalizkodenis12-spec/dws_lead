@@ -77,7 +77,7 @@
   ],
   "functions": {
     "api/leads.js": {
-      "includeFiles": "leads-data.json"
+      "includeFiles": "api/_data/leads-data.json"
     }
   }
 }
