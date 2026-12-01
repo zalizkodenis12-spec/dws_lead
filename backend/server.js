@@ -18,6 +18,7 @@ import syncHandler from '../api/sync.js';
 import placesHandler from '../api/places.js';
 import proxyHandler from '../api/proxy.js';
 import leadsHandler from '../api/leads.js';
+import bountiesHandler from '../api/bounties.js';
 import {
   getAllowedOrigins,
   applySecurityHeaders,
@@ -115,6 +116,9 @@ app.get('/api/leads', (req, res) => {
 
 // Hardened Anti-SSRF CORS Web Proxy
 app.get('/api/proxy', (req, res) => proxyHandler(req, res));
+
+// Live Multi-Platform Bounties Aggregator (Superteam, Algora, OnlyDust, Opire, Boss.dev, AgentHansa, Bountycaster, Code4rena, Dework)
+app.get('/api/bounties', (req, res) => bountiesHandler(req, res));
 
 // Trigger live channel scan on-demand
 app.all('/api/leads/scan', async (req, res) => {

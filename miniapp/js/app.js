@@ -5564,6 +5564,7 @@ function switchTab(tabId) {
     if (tabId === 'tab-income') renderIncome();
     else if (tabId === 'tab-expenses') renderExpenses();
     else if (tabId === 'tab-requisites') renderRequisitesTab();
+    else if (tabId === 'tab-bounties' && typeof openBountiesTab === 'function') openBountiesTab();
     else if (tabId === 'tab-profile') updateProfileHeaderUI();
     else if (tabId === 'tab-scrape' && typeof renderScrapes === 'function') renderScrapes();
     else if (tabId === 'tab-nfc-radar' && typeof renderNfcRadar === 'function') renderNfcRadar();
@@ -10344,6 +10345,7 @@ function renderCurrentTab() {
     }
   }
   else if (state.currentTab === 'tab-requisites') renderRequisitesTab();
+  else if (state.currentTab === 'tab-bounties' && typeof openBountiesTab === 'function') openBountiesTab();
 
   if (typeof translateDomTree === 'function' && state?.lang === 'en') {
     const tabEl = document.getElementById(state.currentTab) || document.body;
@@ -18113,4 +18115,382 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', setupNfcAutoOutreachModule);
 } else {
   setTimeout(setupNfcAutoOutreachModule, 60);
+}
+
+
+// ============================================================
+// TAB 9 (PAGE 3): БАУНТІ — LIVE MULTI-PLATFORM BOUNTY FEED
+// ============================================================
+const bountiesState = {
+  items: [],
+  platformStats: [],
+  updatedAt: null,
+  loaded: false,
+  loading: false,
+  platform: 'all',
+  quickFilter: 'all',
+  sortBy: 'reward', // 'reward' | 'newest'
+  searchQuery: '',
+  statusExpanded: false
+};
+
+function escapeBountyHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatBountyDate(iso) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (isNaN(ts)) return '';
+  return new Date(ts).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function openExternalBountyUrl(rawUrl) {
+  const safe = safeHttpUrl(rawUrl, '');
+  if (!safe) return;
+  haptic('light');
+  try {
+    if (window.Telegram?.WebApp?.openLink) {
+      window.Telegram.WebApp.openLink(safe);
+      return;
+    }
+  } catch {}
+  window.open(safe, '_blank', 'noopener,noreferrer');
+}
+
+function takeBountyToCrm(bountyId) {
+  const item = bountiesState.items.find(x => x.id === bountyId);
+  if (!item) return;
+
+  const leadId = 'bounty-' + item.id;
+  const already = (state.crm || []).some(c => c.leadId === leadId);
+  if (already) {
+    showToast('Ця задача вже є у твоїй CRM');
+    return;
+  }
+
+  state.crm.unshift({
+    id: 'crm-' + Date.now(),
+    leadId,
+    name: `${item.platformName}: ${item.repoOrSponsor || 'Bounty'}`,
+    username: item.url || item.platformName,
+    avatarLetter: (item.platformName || 'B').charAt(0).toUpperCase(),
+    status: 'in_progress',
+    statusLabel: 'В процесі',
+    service: 'development',
+    serviceLabel: 'Баунті / Web3 / Dev',
+    niche: item.title,
+    budget: Number(item.rewardUsd || 0),
+    currency: '$',
+    source: 'bounty_' + item.platform,
+    sourceLabel: item.platformName,
+    notes: `${item.title}\n\nВиплата: ${item.payoutMethod}\nЯк взяти: ${item.howToTake}\nПосилання: ${item.url}\n\n${item.description || ''}`,
+    orders: []
+  });
+
+  try {
+    localStorage.setItem('dws_crm', JSON.stringify(state.crm));
+  } catch {}
+  if (typeof renderCrm === 'function') renderCrm();
+  if (typeof syncAccountToServer === 'function') syncAccountToServer();
+  haptic('success');
+  showToast('Задачу додано в CRM ✓');
+  renderBounties();
+}
+
+function updateBountyPlatformPillsUI() {
+  const bar = document.getElementById('bountyPlatformPills');
+  if (!bar) return;
+  const countsByPlat = {};
+  for (const item of bountiesState.items) {
+    countsByPlat[item.platform] = (countsByPlat[item.platform] || 0) + 1;
+  }
+
+  bar.querySelectorAll('.bounty-plat-pill').forEach(btn => {
+    const p = btn.dataset.bountyPlat;
+    const isActive = p === bountiesState.platform;
+    btn.classList.toggle('active', isActive);
+    const labelMap = {
+      all: 'Всі',
+      superteam: 'Superteam',
+      algora: 'Algora',
+      onlydust: 'OnlyDust',
+      opire: 'Opire',
+      boss: 'Boss.dev',
+      agenthansa: 'AgentHansa',
+      bountycaster: 'Bountycaster',
+      code4rena: 'Code4rena',
+      dework: 'Dework'
+    };
+    const cnt = p === 'all' ? bountiesState.items.length : (countsByPlat[p] || 0);
+    btn.innerHTML = `<span>${labelMap[p] || p}</span><span class="bounty-pill-cnt">${cnt}</span>`;
+  });
+}
+
+function renderBountyStatusPanel() {
+  const summaryEl = document.getElementById('bountyStatusSummary');
+  const gridEl = document.getElementById('bountyStatusGrid');
+  if (!summaryEl || !gridEl) return;
+
+  const stats = bountiesState.platformStats || [];
+  if (!stats.length) {
+    summaryEl.textContent = 'Статус 9 майданчиків: завантаження...';
+    return;
+  }
+
+  const onlineWithTasks = stats.filter(s => s.status === 'online' && s.count > 0).length;
+  const emptyCount = stats.filter(s => s.status === 'empty').length;
+  const offlineCount = stats.filter(s => s.status === 'offline' || s.status === 'rate_limited').length;
+
+  summaryEl.textContent = `Статус 9 майданчиків: ${onlineWithTasks} активні · ${emptyCount} порожні · ${offlineCount} офлайн`;
+
+  gridEl.innerHTML = stats.map(s => {
+    const statusText =
+      s.status === 'online' ? `${s.count} задач · ${s.payout}` :
+      s.status === 'empty' ? (s.note || '0 відкритих задач зараз') :
+      (s.note || 'Тимчасово недоступний');
+    return `
+      <div class="bounty-stat-item">
+        <div class="bounty-stat-top">
+          <span class="bounty-stat-name">${escapeBountyHtml(s.name)}</span>
+          <span class="bounty-stat-dot ${escapeBountyHtml(s.status)}"></span>
+        </div>
+        <div class="bounty-stat-meta">${escapeBountyHtml(statusText)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderBounties() {
+  const listEl = document.getElementById('bountiesList');
+  const totalEl = document.getElementById('bountiesTotalCount');
+  const subEl = document.getElementById('bountiesUpdatedSub');
+  if (!listEl) return;
+
+  updateBountyPlatformPillsUI();
+  renderBountyStatusPanel();
+
+  if (bountiesState.updatedAt && subEl) {
+    const tStr = new Date(bountiesState.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+    subEl.textContent = `Оновлено о ${tStr} · 9 майданчиків (живий парсинг)`;
+  }
+
+  if (bountiesState.loading && !bountiesState.items.length) {
+    listEl.innerHTML = `
+      <div class="bounty-empty-box">
+        Скануємо Superteam Earn, Algora, OnlyDust, Opire, Boss.dev, AgentHansa, Bountycaster, Code4rena та Dework...
+      </div>
+    `;
+    return;
+  }
+
+  const q = bountiesState.searchQuery.trim().toLowerCase();
+  let filtered = bountiesState.items.filter(item => {
+    if (bountiesState.platform !== 'all' && item.platform !== bountiesState.platform) return false;
+    if (bountiesState.quickFilter === 'with_price' && !(item.rewardUsd > 0)) return false;
+    if (bountiesState.quickFilter === 'crypto' && !item.cryptoNoKyc) return false;
+    if (bountiesState.quickFilter === 'dev' && item.category !== 'dev') return false;
+    if (bountiesState.quickFilter === 'bot' && item.category !== 'bot') return false;
+    if (q) {
+      const hay = `${item.title} ${item.description} ${item.repoOrSponsor} ${item.platformName} ${(item.tags || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  filtered = [...filtered].sort((a, b) => {
+    if (bountiesState.sortBy === 'newest') {
+      return Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0);
+    }
+    if ((b.rewardUsd || 0) !== (a.rewardUsd || 0)) return (b.rewardUsd || 0) - (a.rewardUsd || 0);
+    return Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0);
+  });
+
+  if (totalEl) totalEl.textContent = String(filtered.length);
+
+  if (!filtered.length) {
+    const platStat = bountiesState.platform !== 'all'
+      ? bountiesState.platformStats.find(s => s.id === bountiesState.platform)
+      : null;
+    const reason = platStat?.note
+      ? `<div style="margin-top:6px;font-weight:600;color:var(--text);">${escapeBountyHtml(platStat.note)}</div>`
+      : '';
+    const openDirect = platStat?.url
+      ? `<div style="margin-top:12px;"><button type="button" class="btn btn--out btn--sm" data-bounty-open-url="${safeHttpUrl(platStat.url)}">Відкрити ${escapeBountyHtml(platStat.name)} ↗</button></div>`
+      : '';
+    listEl.innerHTML = `
+      <div class="bounty-empty-box">
+        За обраним фільтром зараз немає відкритих задач.${reason}${openDirect}
+      </div>
+    `;
+    return;
+  }
+
+  const crmLeadIds = new Set((state.crm || []).map(c => c.leadId));
+
+  listEl.innerHTML = filtered.map(item => {
+    const inCrm = crmLeadIds.has('bounty-' + item.id);
+    const hasPrice = item.rewardUsd > 0;
+    const dateLine = item.deadline
+      ? `Дедлайн: ${formatBountyDate(item.deadline)}`
+      : (item.updatedAt ? `Оновлено: ${formatBountyDate(item.updatedAt)}` : '');
+    const tagsHtml = (item.tags || []).length
+      ? `<div class="bounty-tags-row">${item.tags.map(t => `<span class="bounty-tag">${escapeBountyHtml(t)}</span>`).join('')}</div>`
+      : '';
+
+    return `
+      <article class="bounty-card">
+        <div class="bounty-card-top">
+          <div class="bounty-badges">
+            <span class="bounty-plat-badge">${escapeBountyHtml(item.platformName)}</span>
+            ${item.cryptoNoKyc ? '<span class="bounty-crypto-badge">Крипто · без KYC</span>' : ''}
+          </div>
+          <span class="bounty-reward-pill ${hasPrice ? '' : 'muted'}">${escapeBountyHtml(item.rewardLabel)}</span>
+        </div>
+
+        <div>
+          <div class="bounty-card-title">${escapeBountyHtml(item.title)}</div>
+          <div class="bounty-card-repo">${escapeBountyHtml(item.repoOrSponsor)}${dateLine ? ' · ' + escapeBountyHtml(dateLine) : ''}</div>
+        </div>
+
+        <div class="bounty-card-desc" data-bounty-expand="1">${escapeBountyHtml(item.description)}</div>
+
+        ${tagsHtml}
+
+        <div class="bounty-info-strip">
+          <div><strong>Як взяти:</strong> ${escapeBountyHtml(item.howToTake)}</div>
+          <div><strong>Виплата:</strong> ${escapeBountyHtml(item.payoutMethod)}</div>
+        </div>
+
+        <div class="bounty-card-actions">
+          <button type="button" class="btn btn--fill bounty-action-btn" data-bounty-open-url="${safeHttpUrl(item.url)}">
+            <span>ВІДКРИТИ ↗</span>
+          </button>
+          <button type="button" class="btn ${inCrm ? 'btn--out' : 'btn--out'} bounty-action-btn" data-bounty-crm="${escapeBountyHtml(item.id)}" ${inCrm ? 'disabled' : ''}>
+            <span>${inCrm ? 'В CRM ✓' : '+ В CRM'}</span>
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function fetchBounties(forceRefresh = false) {
+  if (bountiesState.loading) return;
+  bountiesState.loading = true;
+
+  const refreshBtn = document.getElementById('refreshBountiesBtn');
+  if (refreshBtn) refreshBtn.classList.add('loading');
+  if (!bountiesState.items.length) renderBounties();
+
+  try {
+    const res = await fetch('/api/bounties' + (forceRefresh ? '?refresh=1' : ''));
+    const json = await res.json();
+    if (json && json.success) {
+      bountiesState.items = Array.isArray(json.items) ? json.items : [];
+      bountiesState.platformStats = Array.isArray(json.platformStats) ? json.platformStats : [];
+      bountiesState.updatedAt = json.updatedAt || new Date().toISOString();
+      bountiesState.loaded = true;
+      if (forceRefresh) {
+        showToast(`Оновлено: знайдено ${bountiesState.items.length} актуальних баунті`);
+      }
+    } else {
+      showToast(json?.error || 'Не вдалося завантажити баунті');
+    }
+  } catch (err) {
+    showToast('Помилка зʼєднання з /api/bounties');
+  } finally {
+    bountiesState.loading = false;
+    if (refreshBtn) refreshBtn.classList.remove('loading');
+    renderBounties();
+  }
+}
+
+function openBountiesTab() {
+  if (!bountiesState.loaded && !bountiesState.loading) {
+    fetchBounties(false);
+  } else {
+    renderBounties();
+  }
+}
+
+function setupBountiesModule() {
+  const pillsBar = document.getElementById('bountyPlatformPills');
+  pillsBar?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.bounty-plat-pill');
+    if (!btn) return;
+    bountiesState.platform = btn.dataset.bountyPlat || 'all';
+    haptic('light');
+    renderBounties();
+  });
+
+  const qBar = document.getElementById('bountyQuickFilters');
+  qBar?.addEventListener('click', (e) => {
+    const sortBtn = e.target.closest('#bountySortToggleBtn');
+    if (sortBtn) {
+      bountiesState.sortBy = bountiesState.sortBy === 'reward' ? 'newest' : 'reward';
+      sortBtn.textContent = bountiesState.sortBy === 'reward' ? 'Сорт: $ ↓' : 'Сорт: Нові ↓';
+      haptic('light');
+      renderBounties();
+      return;
+    }
+    const chip = e.target.closest('.bounty-qchip[data-bounty-q]');
+    if (!chip) return;
+    bountiesState.quickFilter = chip.dataset.bountyQ || 'all';
+    qBar.querySelectorAll('.bounty-qchip[data-bounty-q]').forEach(el => {
+      el.classList.toggle('active', el === chip);
+    });
+    haptic('light');
+    renderBounties();
+  });
+
+  const searchInput = document.getElementById('bountySearchInput');
+  searchInput?.addEventListener('input', (e) => {
+    bountiesState.searchQuery = e.target.value || '';
+    renderBounties();
+  });
+
+  const refreshBtn = document.getElementById('refreshBountiesBtn');
+  refreshBtn?.addEventListener('click', () => {
+    haptic('medium');
+    fetchBounties(true);
+  });
+
+  const statusToggleBtn = document.getElementById('bountyStatusToggleBtn');
+  statusToggleBtn?.addEventListener('click', () => {
+    bountiesState.statusExpanded = !bountiesState.statusExpanded;
+    statusToggleBtn.classList.toggle('open', bountiesState.statusExpanded);
+    const grid = document.getElementById('bountyStatusGrid');
+    if (grid) grid.style.display = bountiesState.statusExpanded ? 'grid' : 'none';
+    haptic('light');
+  });
+
+  const listEl = document.getElementById('bountiesList');
+  listEl?.addEventListener('click', (e) => {
+    const openBtn = e.target.closest('[data-bounty-open-url]');
+    if (openBtn) {
+      openExternalBountyUrl(openBtn.dataset.bountyOpenUrl);
+      return;
+    }
+    const crmBtn = e.target.closest('[data-bounty-crm]');
+    if (crmBtn) {
+      takeBountyToCrm(crmBtn.dataset.bountyCrm);
+      return;
+    }
+    const descEl = e.target.closest('[data-bounty-expand]');
+    if (descEl) {
+      descEl.classList.toggle('expanded');
+    }
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupBountiesModule);
+} else {
+  setTimeout(setupBountiesModule, 80);
 }

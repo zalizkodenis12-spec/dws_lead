@@ -128,7 +128,7 @@
   <!-- Leaflet Interactive Maps CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
   
-  <link rel="stylesheet" href="css/app.css?v=4.9.0">
+  <link rel="stylesheet" href="css/app.css?v=4.9.4">
   <link rel="icon" type="image/png" href="assets/app-avatar.png">
 </head>
 <body class="light-theme">
@@ -765,10 +765,77 @@
         </div>
       </section>
 
+      <!-- ============================================================
+           TAB 9 (PAGE 3): БАУНТІ (GLOBAL BOUNTY PLATFORMS FEED)
+           ============================================================ -->
+      <section id="tab-bounties" class="tab-view">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Баунті</h1>
+            <div class="bounty-subtitle" id="bountiesUpdatedSub">Superteam, Algora, OnlyDust, Opire, Boss.dev та інші</div>
+          </div>
+          <div class="bounty-header-actions">
+            <div class="leads-today-stat">
+              <span class="leads-count-num" id="bountiesTotalCount">0</span>
+              <span class="leads-count-label">задач</span>
+            </div>
+            <button type="button" id="refreshBountiesBtn" class="btn btn--fill btn--xs bounty-refresh-btn" title="Оновити задачі з усіх платформ">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+              <span>ОНОВИТИ</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Platform Filter Pills (Horizontally scrollable) -->
+        <div class="bounty-platforms-bar" id="bountyPlatformPills">
+          <button type="button" class="bounty-plat-pill active" data-bounty-plat="all">Всі</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="superteam">Superteam</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="algora">Algora</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="onlydust">OnlyDust</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="opire">Opire</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="boss">Boss.dev</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="agenthansa">AgentHansa</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="bountycaster">Bountycaster</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="code4rena">Code4rena</button>
+          <button type="button" class="bounty-plat-pill" data-bounty-plat="dework">Dework</button>
+        </div>
+
+        <!-- Search & Quick Filter Chips -->
+        <div class="search-bar" style="margin-bottom: 10px;">
+          <div class="search-input-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="bountySearchInput" placeholder="Пошук: bot, solana, react, python, audit...">
+          </div>
+        </div>
+
+        <div class="bounty-quick-filters" id="bountyQuickFilters">
+          <button type="button" class="bounty-qchip active" data-bounty-q="all">Всі</button>
+          <button type="button" class="bounty-qchip" data-bounty-q="with_price">З чеком $</button>
+          <button type="button" class="bounty-qchip" data-bounty-q="crypto">Крипто без KYC</button>
+          <button type="button" class="bounty-qchip" data-bounty-q="dev">Код / Dev</button>
+          <button type="button" class="bounty-qchip" data-bounty-q="bot">Боти / AI</button>
+          <button type="button" class="bounty-qchip" id="bountySortToggleBtn" data-bounty-sort="reward">Сорт: $ ↓</button>
+        </div>
+
+        <!-- Collapsible Live Health Status of All 9 Platforms -->
+        <div class="bounty-status-panel" id="bountyStatusPanel">
+          <button type="button" class="bounty-status-toggle" id="bountyStatusToggleBtn">
+            <span id="bountyStatusSummary">Статус 9 майданчиків: перевірка...</span>
+            <svg class="bounty-status-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="bounty-status-grid" id="bountyStatusGrid" style="display: none;"></div>
+        </div>
+
+        <!-- Bounties Feed -->
+        <div id="bountiesList" class="cards-feed">
+          <!-- Populated dynamically from /api/bounties -->
+        </div>
+      </section>
+
     </main>
 
     <!-- ============================================================
-         BOTTOM NAVIGATION BAR (8 TABS)
+         BOTTOM NAVIGATION BAR (9 TABS / 3 SWIPE PAGES)
          ============================================================ -->
     <nav class="app-nav">
       <button class="nav-btn active" data-tab="tab-leads">
@@ -802,6 +869,10 @@
       <button class="nav-btn" data-tab="tab-requisites">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><line x1="6" y1="15" x2="10" y2="15"></line></svg>
         <span data-i18n="nav.requisites">Реквізити</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-bounties">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        <span data-i18n="nav.bounties">Баунті</span>
       </button>
     </nav>
 
@@ -2699,7 +2770,7 @@
 
   <!-- Leaflet Interactive Maps JS Engine -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="js/app.js?v=4.9.1"></script>
+  <script src="js/app.js?v=4.9.4"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

@@ -1,5 +1,5 @@
-// DWSLead Service Worker v4.9.3
-const CACHE_NAME = 'dwslead-sw-v4.9.3';
+// DWSLead Service Worker v4.9.4
+const CACHE_NAME = 'dwslead-sw-v4.9.4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
