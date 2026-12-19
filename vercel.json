@@ -32,6 +32,7 @@
     { "source": "/api/cron-scan", "destination": "/api/scan.js?report=1" },
     { "source": "/api/proxy", "destination": "/api/proxy.js" },
     { "source": "/api/bounties", "destination": "/api/bounties.js" },
+    { "source": "/api/product-cards", "destination": "/api/product-cards.js" },
     { "source": "/api/leads(.*)", "destination": "/api/leads.js" },
     { "source": "/leads-data.json", "destination": "/api/leads.js" },
     { "source": "/(.*)", "destination": "/miniapp/$1" }

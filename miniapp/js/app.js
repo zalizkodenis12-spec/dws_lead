@@ -5565,6 +5565,7 @@ function switchTab(tabId) {
     else if (tabId === 'tab-expenses') renderExpenses();
     else if (tabId === 'tab-requisites') renderRequisitesTab();
     else if (tabId === 'tab-bounties' && typeof openBountiesTab === 'function') openBountiesTab();
+    else if (tabId === 'tab-product-cards' && typeof openProductCardsTab === 'function') openProductCardsTab();
     else if (tabId === 'tab-profile') updateProfileHeaderUI();
     else if (tabId === 'tab-scrape' && typeof renderScrapes === 'function') renderScrapes();
     else if (tabId === 'tab-nfc-radar' && typeof renderNfcRadar === 'function') renderNfcRadar();
@@ -10346,6 +10347,7 @@ function renderCurrentTab() {
   }
   else if (state.currentTab === 'tab-requisites') renderRequisitesTab();
   else if (state.currentTab === 'tab-bounties' && typeof openBountiesTab === 'function') openBountiesTab();
+  else if (state.currentTab === 'tab-product-cards' && typeof openProductCardsTab === 'function') openProductCardsTab();
 
   if (typeof translateDomTree === 'function' && state?.lang === 'en') {
     const tabEl = document.getElementById(state.currentTab) || document.body;

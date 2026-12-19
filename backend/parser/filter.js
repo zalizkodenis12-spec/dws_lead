@@ -105,6 +105,27 @@ const CLIENT_INTENT_TRIGGERS = [
 
 // 3 Core Agency Niches & specific digital match patterns
 const NICHES = {
+  product_cards: {
+    name: 'Картки товарів',
+    strongPhrases: [
+      'контент-менеджер', 'контент менеджер', 'картки товарів', 'карточки товаров',
+      'наповнення сайту', 'наполнение сайта', 'наповнення магазину', 'наполнение магазина',
+      'додавати товари', 'добавлять товары', 'заливка товарів', 'заливка товаров',
+      'менеджер маркетплейсів', 'менеджер маркетплейсов', 'імпорт товарів', 'импорт товаров',
+      'парсинг товарів', 'парсинг товаров', 'product listing', 'product upload', 'bulk upload',
+      'catalog management', 'shopify csv', 'amazon listing', 'woocommerce upload'
+    ],
+    keywords: [
+      'rozetka', 'розетка', 'prom.ua', 'хорошоп', 'horoshop', 'zakupka', 'bigl', 'shafa',
+      'shopify', 'woocommerce', 'amazon', 'ebay', 'etsy', 'opencart', 'yml', 'прайс-лист',
+      'картки товарів', 'карточки товаров', 'контент-менеджер', 'маркетплейс'
+    ],
+    subcategories: {
+      ua_marketplaces: ['rozetka', 'розетка', 'prom', 'хорошоп', 'horoshop', 'zakupka', 'bigl', 'shafa', 'olx'],
+      global_ecom: ['shopify', 'woocommerce', 'amazon', 'ebay', 'etsy', 'csv', 'bulk upload'],
+      content_manager: ['контент-менеджер', 'контент менеджер', 'наповнення', 'наполнение', 'картки', 'карточки']
+    }
+  },
   development: {
     name: 'Веброзробка',
     // Strong phrases (if any match, high confidence immediate match)

@@ -19,6 +19,7 @@ import placesHandler from '../api/places.js';
 import proxyHandler from '../api/proxy.js';
 import leadsHandler from '../api/leads.js';
 import bountiesHandler from '../api/bounties.js';
+import productCardsHandler from '../api/product-cards.js';
 import {
   getAllowedOrigins,
   applySecurityHeaders,
@@ -683,6 +684,7 @@ app.post('/api/nfc-resolve-venue', async (req, res) => {
 });
 
 app.all('/api/nfc-outreach', (req, res) => nfcOutreachHandler(req, res));
+app.all('/api/product-cards', (req, res) => productCardsHandler(req, res));
 
 // Fallback to index.html for SPA routing
 app.get('*', (req, res) => {

@@ -5818,3 +5818,87 @@ body.dark-theme .nfc-outreach-bottom-btn {
   font-size: 0.84rem;
   line-height: 1.5;
 }
+
+
+/* ============================================================
+   PRODUCT CARDS TAB (КАРТКИ ТОВАРІВ — ВАКАНСІЇ + ПОШУК КЛІЄНТІВ)
+   ============================================================ */
+.pc-source-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pc-src-btn {
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--card-bg, var(--white));
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.pc-src-btn.active {
+  background: var(--accent, #0066FF);
+  border-color: var(--accent, #0066FF);
+  color: #FFFFFF;
+}
+.pc-niche-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pc-niche-presets button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--gray);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pc-niche-presets button:hover {
+  border-color: var(--accent, #0066FF);
+  color: var(--accent, #0066FF);
+}
+.pc-contact-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pc-contact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  background: var(--gray);
+  color: var(--text);
+  cursor: pointer;
+}
+.pc-contact-pill--tg { background: rgba(0, 136, 204, 0.12); color: #0088cc; border-color: rgba(0, 136, 204, 0.3); }
+.pc-contact-pill--viber { background: rgba(115, 96, 242, 0.12); color: #7360f2; border-color: rgba(115, 96, 242, 0.3); }
+.pc-contact-pill--tel { background: rgba(0, 102, 255, 0.1); color: #0066FF; border-color: rgba(0, 102, 255, 0.25); }
+.pc-contact-pill--mail { background: rgba(16, 185, 129, 0.12); color: #059669; border-color: rgba(16, 185, 129, 0.3); }
+.pc-score-box {
+  background: var(--gray);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.pc-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  margin-top: 12px;
+}

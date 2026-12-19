@@ -1,0 +1,1197 @@
+/**
+ * DWS Lead — Product Cards / Content Manager Lead & Store Scraper Engine
+ * Self-contained serverless & Express module (Local, Vercel, Render).
+ *
+ * Mode 1 (GET /api/product-cards):
+ *   Real live vacancies & one-off orders for product card filling / content management
+ *   across UA (Freelancehunt, Freelance.ua, Djinni, 16+ active Telegram job channels, DWS Lead TG superchats)
+ *   and Global (Remotive, Jobicy, Himalayas, RemoteOK, WeWorkRemotely, WorkingNomads).
+ *
+ * Mode 2 (POST /api/product-cards { action: 'search-clients', ... }):
+ *   Real live store / supplier / agency finder:
+ *   - prom_ua: Prom.ua live Apollo JSON seller extractor + real store phone/TG/Viber/IG scraping
+ *   - ua_stores: UA e-commerce stores & Horoshop/OpenCart/Zakupka (Google Places + website contact & CMS detector + Prom fallback)
+ *   - wholesale_ua: Ukrainian wholesale suppliers & importers (retainer 15-20k UAH/mo)
+ *   - shopify_global: Western Shopify / WooCommerce stores & White-Label agencies (Google Places + website CMS & email extractor)
+ *
+ * AI (POST /api/product-cards { action: 'ai-offer', ... }):
+ *   DenisWeb Studio agency-positioned outreach generator (UA + EN, 5 free test cards offer).
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { requireAuth, applySecurityHeaders } from './_lib/auth.js';
+import { assertSafeExternalUrl } from './_lib/ssrfGuard.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const USD_TO_UAH = 45.3;
+
+const JOBS_CACHE_TTL_MS = 4 * 60 * 1000;
+let jobsCache = null;
+let jobsCacheAt = 0;
+
+// ---------------------------------------------------------------------------
+// Utility helpers
+// ---------------------------------------------------------------------------
+function decodeHtml(str = '') {
+  return String(str || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&#039;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
+}
+
+function stripTags(html = '') {
+  return decodeHtml(
+    String(html || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function safeIsoDate(val) {
+  if (!val) return new Date().toISOString();
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+function normalizeUaPhone(raw) {
+  if (!raw) return '';
+  let d = String(raw).replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0') && d.length === 10) d = '38' + d;
+  if (d.length === 9 && /^[56789]/.test(d)) d = '380' + d;
+  if (!d.startsWith('380') || d.length !== 12) return '';
+  if (/^3800000/.test(d) || /^3809999999/.test(d)) return '';
+  return '+' + d;
+}
+
+function hashId(prefix, str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${prefix}-${(h >>> 0).toString(36)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Classifier & Budget Extractor
+// ---------------------------------------------------------------------------
+const PLATFORM_RULES = [
+  { id: 'rozetka', label: 'Rozetka', rx: /\b(?:rozetka|розетк\w*)\b/i },
+  { id: 'prom', label: 'Prom.ua', rx: /\b(?:prom\.ua|пром\.?юа|на\s+пром|для\s+пром)\b/i },
+  { id: 'horoshop', label: 'Хорошоп', rx: /\b(?:хорошоп|horoshop)\b/i },
+  { id: 'zakupka', label: 'Zakupka', rx: /\b(?:zakupka|закупк\w*)\b/i },
+  { id: 'bigl', label: 'Bigl.ua', rx: /\b(?:bigl\.?ua|бігл|бигл)\b/i },
+  { id: 'shafa', label: 'Shafa', rx: /\b(?:shafa|шаф[аиу])\b/i },
+  { id: 'olx', label: 'OLX', rx: /\b(?:olx|олх)\b/i },
+  { id: 'opencart', label: 'OpenCart', rx: /\b(?:opencart|опенкарт)\b/i },
+  { id: 'shopify', label: 'Shopify', rx: /\b(?:shopify|шопіфай|шопифай)\b/i },
+  { id: 'woocommerce', label: 'WooCommerce', rx: /\b(?:woocommerce|woo\s*commerce|вукомерс)\b/i },
+  { id: 'amazon', label: 'Amazon', rx: /\b(?:amazon|амазон|fba|flat\s*file|seller\s*central)\b/i },
+  { id: 'ebay', label: 'eBay', rx: /\b(?:ebay|ібей|ибей)\b/i },
+  { id: 'etsy', label: 'Etsy', rx: /\b(?:etsy|етсі|этси)\b/i }
+];
+
+const UA_RELEVANT_RX = /(?:контент[\s-]*менеджер|картк\w*\s+товар|карточ\w*\s+товар|наповнен\w*\s+(?:сайт|магазин|каталог|товар)|наполнен\w*\s+(?:сайт|магазин|каталог|товар)|додаван\w*\s+товар|добавлен\w*\s+товар|добавлять\s+товар|додавати\s+товар|заливк\w*\s+товар|імпорт\s+товар|импорт\s+товар|парсинг\s+товар|публікац\w*\s+оголошен|публикац\w*\s+объявлен|менеджер\s+(?:маркетплейс|інтернет[\s-]*магазин|rozetka|prom)|rozetka|prom\.ua|хорошоп|horoshop|zakupka|opencart|інтернет[\s-]*магазин\w*.*(?:товар|каталог|контент)|прайс[\s-]*лист|yml[\s/]*xml|товарн\w*\s+позиц)/i;
+
+const GLOBAL_RELEVANT_RX = /(?:shopify|woocommerce|amazon\s+(?:fba|seller|listing|catalog|specialist|manager|coordinator|assistant|account)|ebay\s+(?:listing|seller|store)|etsy\s+(?:shop|listing)|e-?commerce\s+(?:manager|specialist|coordinator|assistant|operations|content|catalog|merchandising|listing|data|admin)|product\s+(?:listing|upload|catalog|data\s+entry|content|merchandising|operations)|catalog\s+(?:manager|specialist|coordinator|assistant|admin)|bulk\s+upload|csv\s+(?:import|upload|product)|data\s+entry\s+(?:specialist|clerk|assistant|ecommerce)|merchandising\s+(?:specialist|coordinator|manager|assistant)|marketplace\s+(?:manager|specialist|coordinator)|content\s+(?:manager|specialist|coordinator|operations|reviewer|editor|moderator)\b)/i;
+
+const ANTI_NOISE_RX = /(?:senior\s+(?:software|backend|frontend|devops|data|ml|ai|platform|security|cloud|staff|principal|qa|mobile|systems|shopify|wordpress|meta\s+ads|ppc|seo)\s+(?:engineer|developer|specialist)|staff\s+engineer|principal\s+engineer|kubernetes|terraform|rust\s+developer|c\+\+\s+engineer|ios\s+developer|android\s+developer|blockchain\s+engineer|smart\s+contract|penetration\s+tester|управлени\w+\s+репутац|for\s+hire|\[for\s*hire\]|шукаю\s+роботу|ищу\s+работу|резюме\b)/i;
+
+function detectPlatforms(text = '') {
+  const found = [];
+  for (const p of PLATFORM_RULES) {
+    if (p.rx.test(text)) found.push(p.id);
+  }
+  return found;
+}
+
+function extractBudget(text = '', defaultMarket = 'ua') {
+  const s = String(text || '');
+  const uahRange = s.match(/(\d[\d\s]{1,7})\s*[-–—]\s*(\d[\d\s]{1,7})\s*(?:грн|uah|₴)/i);
+  if (uahRange) {
+    const a = parseInt(uahRange[1].replace(/\s+/g, ''), 10);
+    const b = parseInt(uahRange[2].replace(/\s+/g, ''), 10);
+    if (b >= 100 && b <= 500000) {
+      return { budgetUah: b, budgetUsd: Math.round(b / USD_TO_UAH), budgetLabel: `${a.toLocaleString('uk-UA')}–${b.toLocaleString('uk-UA')} ₴` };
+    }
+  }
+  const uahSingle = s.match(/(\d[\d\s]{1,7})\s*(?:грн|uah|₴)/i);
+  if (uahSingle) {
+    const v = parseInt(uahSingle[1].replace(/\s+/g, ''), 10);
+    if (v >= 10 && v <= 500000) {
+      return { budgetUah: v, budgetUsd: Math.round(v / USD_TO_UAH), budgetLabel: `${v.toLocaleString('uk-UA')} ₴` };
+    }
+  }
+  const usdK = s.match(/\$\s?(\d+(?:\.\d+)?)\s*[kK]\s*(?:[-–—]\s*\$?\s?(\d+(?:\.\d+)?)\s*[kK])?/);
+  if (usdK) {
+    const a = Math.round(parseFloat(usdK[1]) * 1000);
+    const b = usdK[2] ? Math.round(parseFloat(usdK[2]) * 1000) : a;
+    if (b >= 1000 && b <= 300000) {
+      const monthlyUsd = b > 15000 ? Math.round(b / 12) : b;
+      return {
+        budgetUah: Math.round(monthlyUsd * USD_TO_UAH),
+        budgetUsd: monthlyUsd,
+        budgetLabel: b > 15000 ? `$${Math.round(a / 1000)}k–$${Math.round(b / 1000)}k/yr` : `$${b.toLocaleString('en-US')}`
+      };
+    }
+  }
+  const usdDirect = s.match(/\$\s?(\d{1,3}(?:,\d{3})+|\d{2,6})(?:\s*[-–—]\s*\$?\s?(\d{1,3}(?:,\d{3})+|\d{2,6}))?/);
+  if (usdDirect) {
+    const a = parseInt(usdDirect[1].replace(/,/g, ''), 10);
+    const b = usdDirect[2] ? parseInt(usdDirect[2].replace(/,/g, ''), 10) : a;
+    if (b >= 10 && b <= 250000) {
+      const monthlyUsd = b > 15000 ? Math.round(b / 12) : b;
+      return {
+        budgetUah: Math.round(monthlyUsd * USD_TO_UAH),
+        budgetUsd: monthlyUsd,
+        budgetLabel: usdDirect[2] ? `$${a.toLocaleString('en-US')}–$${b.toLocaleString('en-US')}` : `$${a.toLocaleString('en-US')}`
+      };
+    }
+  }
+  const usdWord = s.match(/(\d{2,6})\s*(?:USD|USDT|EUR|€)/i);
+  if (usdWord) {
+    const v = parseInt(usdWord[1], 10);
+    if (v >= 10 && v <= 200000) {
+      const monthlyUsd = v > 15000 ? Math.round(v / 12) : v;
+      return { budgetUah: Math.round(monthlyUsd * USD_TO_UAH), budgetUsd: monthlyUsd, budgetLabel: `$${v.toLocaleString('en-US')}` };
+    }
+  }
+  return { budgetUah: 0, budgetUsd: 0, budgetLabel: defaultMarket === 'global' ? 'Negotiable' : 'Договірний' };
+}
+
+function detectJobType(text = '', sourceType = '') {
+  if (['freelancehunt', 'freelance_ua', 'upwork', 'reddit'].includes(sourceType)) return 'oneoff';
+  const s = String(text || '').toLowerCase();
+  if (/(?:разов|одноразов|перенести\s+\d+|залити\s+\d+|додати\s+\d+|добавить\s+\d+|наповнити\s+сайт|bulk\s+upload|csv\s+import|500\s+products|1000\s+products|one-time|project\s+basis|фіксован|за\s+проєкт|за\s+картку|поштучн|парсинг)/i.test(s)) {
+    return 'oneoff';
+  }
+  return 'permanent';
+}
+
+function extractContactsFromText(text = '') {
+  const s = String(text || '');
+  const tgMatch = s.match(/t\.me\/([a-zA-Z0-9_]{4,32})/i) || s.match(/(?:^|[\s(,:;>«"'])@([a-zA-Z0-9_]{4,32})\b/);
+  const emailMatch = s.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  const phoneMatches = s.match(/(?:\+?38\s?)?(?:\(?0\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})/g) || [];
+  const phone = phoneMatches.map(normalizeUaPhone).find(Boolean) || '';
+  const tgSkip = new Set(['freelancehunt', 'djinni', 'work', 'robota', 'gmail', 'ukr', 'cresume', 'happymonday', 'normrabota', 'zapwork']);
+  return {
+    telegram: tgMatch && !tgSkip.has(tgMatch[1].toLowerCase()) ? '@' + tgMatch[1] : '',
+    email: emailMatch ? emailMatch[0].toLowerCase() : '',
+    phone
+  };
+}
+
+function computeProductCardScore(item) {
+  let score = 68;
+  const hay = `${item.title} ${item.text}`.toLowerCase();
+  const platforms = item.platforms || [];
+  if (platforms.length > 0) score += Math.min(14, platforms.length * 7);
+  if (/(?:картк|карточ|наповнен|наполнен|добавлять\s+товар|додавати\s+товар|product\s+upload|product\s+listing|csv|bulk|парсинг|імпорт|импорт|olx|rozetka|prom|shopify)/i.test(hay)) score += 10;
+  if (item.budgetUah >= 15000 || item.budgetUsd >= 350) score += 8;
+  else if (item.budgetUah > 0) score += 4;
+  if (item.contacts?.telegram || item.contacts?.phone || item.contacts?.email) score += 6;
+  if (item.market === 'global') score += 4;
+  if (/(?:віддален|удален|remote|гнучк|вільний\s+графік|worldwide|anywhere)/i.test(hay)) score += 4;
+  return Math.min(98, Math.max(45, score));
+}
+
+function buildLeadObject({ idSeed, title, text, company, sourceName, sourceType, url, market, publishedAt, extraPlatforms = [] }) {
+  const cleanTitle = stripTags(title).slice(0, 160);
+  const cleanText = stripTags(text).slice(0, 1600);
+  const combined = `${cleanTitle} ${cleanText}`;
+  if (!cleanTitle || cleanTitle.length < 6) return null;
+  if (ANTI_NOISE_RX.test(combined)) return null;
+
+  const platforms = [...new Set([...detectPlatforms(combined), ...extraPlatforms])];
+  const budget = extractBudget(combined, market);
+  const jobType = detectJobType(combined, sourceType);
+  const contacts = extractContactsFromText(combined);
+  const authorUsername = contacts.telegram || (contacts.email ? contacts.email : `@${sourceType}`);
+
+  const item = {
+    id: hashId('pc', idSeed || url || cleanTitle),
+    title: cleanTitle,
+    text: cleanText || cleanTitle,
+    authorName: stripTags(company || sourceName || 'Замовник').slice(0, 80),
+    authorUsername,
+    sourceName,
+    sourceType,
+    url: url || '',
+    market,
+    country: market === 'global' ? '🌍 Global' : '🇺🇦 Україна',
+    jobType,
+    jobTypeLabel: jobType === 'oneoff' ? 'Разове замовлення' : 'Постійна / Віддалена',
+    platforms,
+    budget: budget.budgetUah,
+    budgetUah: budget.budgetUah,
+    budgetUsd: budget.budgetUsd,
+    budgetLabel: budget.budgetLabel,
+    contacts,
+    createdAt: safeIsoDate(publishedAt),
+    category: 'product_cards',
+    categoryName: 'Картки товарів'
+  };
+  item.initialRating = computeProductCardScore(item);
+  return item;
+}
+
+// ---------------------------------------------------------------------------
+// MODE 1: LIVE JOB & ORDER SCRAPERS
+// ---------------------------------------------------------------------------
+
+// 1. Freelancehunt (Official live RSS + Content/Catalog/Parsing skill feeds)
+async function fetchFreelancehuntJobs() {
+  const stat = { id: 'freelancehunt', name: 'Freelancehunt', market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  const seen = new Set();
+  const feeds = [
+    'https://freelancehunt.com/projects.rss',
+    'https://freelancehunt.com/projects.rss?skills[]=100&skills[]=124&skills[]=169'
+  ];
+  try {
+    const resList = await Promise.allSettled(
+      feeds.map(u => fetch(u, { headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' }, signal: AbortSignal.timeout(7000) }))
+    );
+    for (const r of resList) {
+      if (r.status !== 'fulfilled' || !r.value.ok) continue;
+      const xml = await r.value.text();
+      const blocks = xml.split('<item>').slice(1);
+      for (const b of blocks) {
+        const title = decodeHtml((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
+        const desc = stripTags((b.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
+        const link = decodeHtml((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '').split('?')[0];
+        if (!link || seen.has(link)) continue;
+        const pubDate = decodeHtml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
+        const hay = `${title} ${desc}`;
+        if (!UA_RELEVANT_RX.test(hay) && !/(?:товар|каталог|прайс|yml|xml|excel|csv|парс|інтернет-магазин|интернет-магазин|карточ|картк|наполн|наповн|olx)/i.test(hay)) continue;
+        seen.add(link);
+        const lead = buildLeadObject({
+          idSeed: link,
+          title: title.replace(/\s*-\s*\d+\s*(?:UAH|USD|EUR).*/i, ''),
+          text: `${title}\n\n${desc}`,
+          company: 'Замовник на Freelancehunt',
+          sourceName: 'Freelancehunt',
+          sourceType: 'freelancehunt',
+          url: link,
+          market: 'ua',
+          publishedAt: pubDate
+        });
+        if (lead) items.push(lead);
+      }
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
+// 2. Freelance.ua (Direct HTML live scrape across 4 pages)
+async function fetchFreelanceUaJobs() {
+  const stat = { id: 'freelance_ua', name: 'Freelance.ua', market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  try {
+    const pages = [
+      'https://freelance.ua/orders/',
+      'https://freelance.ua/orders/?page=2',
+      'https://freelance.ua/orders/?page=3',
+      'https://freelance.ua/orders/?page=4'
+    ];
+    const seen = new Set();
+    const responses = await Promise.allSettled(
+      pages.map(u => fetch(u, { headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' }, signal: AbortSignal.timeout(7000) }))
+    );
+    for (const r of responses) {
+      if (r.status !== 'fulfilled' || !r.value.ok) continue;
+      const html = await r.value.text();
+      const linkRx = /<a[^>]+href="(https?:\/\/freelance\.ua\/orders\/\d+-[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m;
+      while ((m = linkRx.exec(html)) !== null) {
+        const url = m[1];
+        if (seen.has(url)) continue;
+        const title = stripTags(m[2]);
+        if (!title || title.length < 8) continue;
+        const after = stripTags(html.slice(m.index, m.index + 900)).slice(0, 450);
+        const hay = `${title} ${after}`;
+        if (!UA_RELEVANT_RX.test(hay) && !/(?:товар|каталог|наповн|наполн|прайс|парс|prom|rozetka|shopify|woocommerce|excel|csv|yml|olx|контент)/i.test(hay)) continue;
+        seen.add(url);
+        const lead = buildLeadObject({
+          idSeed: url,
+          title,
+          text: `${title}\n\n${after}`,
+          company: 'Замовник на Freelance.ua',
+          sourceName: 'Freelance.ua',
+          sourceType: 'freelance_ua',
+          url,
+          market: 'ua'
+        });
+        if (lead) items.push(lead);
+      }
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
+// 2b. DOU.ua (Official live RSS feeds for content / ecommerce / marketplace / shopify)
+async function fetchDouUaJobs() {
+  const stat = { id: 'dou_ua', name: 'DOU.ua', market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  const seen = new Set();
+  const queries = ['content', 'ecommerce', 'marketplace', 'shopify'];
+  try {
+    const resList = await Promise.allSettled(
+      queries.map(q => fetch(`https://jobs.dou.ua/vacancies/feeds/?search=${q}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) }))
+    );
+    for (const r of resList) {
+      if (r.status !== 'fulfilled' || !r.value.ok) continue;
+      const xml = await r.value.text();
+      const blocks = xml.split('<item>').slice(1, 30);
+      for (const b of blocks) {
+        const title = decodeHtml((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
+        const desc = stripTags((b.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
+        const link = decodeHtml((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '').split('?')[0];
+        if (!link || seen.has(link)) continue;
+        const pubDate = decodeHtml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
+        const hay = `${title} ${desc.slice(0, 450)}`;
+        if (!UA_RELEVANT_RX.test(hay) && !GLOBAL_RELEVANT_RX.test(hay)) continue;
+        seen.add(link);
+        const lead = buildLeadObject({
+          idSeed: link,
+          title,
+          text: desc.slice(0, 900),
+          company: 'Компанія на DOU.ua',
+          sourceName: 'DOU.ua',
+          sourceType: 'dou_ua',
+          url: link,
+          market: 'ua',
+          publishedAt: pubDate
+        });
+        if (lead) items.push(lead);
+      }
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
+// 3. Djinni (Official live RSS)
+async function fetchDjinniJobs() {
+  const stat = { id: 'djinni', name: 'Djinni', market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  try {
+    const res = await fetch('https://djinni.co/jobs/rss/', {
+      headers: { 'User-Agent': UA },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (res.ok) {
+      const xml = await res.text();
+      const blocks = xml.split('<item>').slice(1);
+      for (const b of blocks) {
+        const title = decodeHtml((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
+        const desc = stripTags((b.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
+        const link = decodeHtml((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '');
+        const pubDate = decodeHtml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
+        const hay = `${title} ${desc}`;
+        if (!UA_RELEVANT_RX.test(hay) && !GLOBAL_RELEVANT_RX.test(hay)) continue;
+        const lead = buildLeadObject({
+          idSeed: link,
+          title,
+          text: desc.slice(0, 900),
+          company: 'Компанія на Djinni',
+          sourceName: 'Djinni',
+          sourceType: 'djinni',
+          url: link,
+          market: 'ua',
+          publishedAt: pubDate
+        });
+        if (lead) items.push(lead);
+      }
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
+// 4. Telegram Public Channels & Chats (58+ verified active high-volume channels/chats!)
+const TG_PRODUCT_CARD_CHANNELS = [
+  'cresume', 'happymonday', 'normrabota', 'zapwork', 'theyseeku', 'marketing_jobs',
+  'rueventjob', 'remoteit', 'djinni_official', 'digital_hr', 'freelancetaverna', 'lobbyx',
+  'digitaltender', 'workua_remote', 'dou_remote', 'seo_jobs', 'bazuwork', 'remotejobpositions',
+  'freelansim_ru', 'wordpress_jobs', 'business_chat_ua', 'flschat', 'rabota_kieve_chate',
+  'Marketing_chat_UA', 'chat_robota', 'lviv_ua_group', 'kyiv_ua_group', 'lvova_chat',
+  'vinnytsia_ua_group', 'dnipro_ua_group', 'odesa_ua_group', 'kharkiv_ua_group', 'bazarUkrain',
+  'partnerkin_job', 'jobs_in_european_countries', 'nofluffjobsukraine', 'thepartnerkin',
+  'cpa_lenta', 'cparip', 'afftimes', 'diasppro', 'fb_killa', 'trafficcardinal',
+  'arbitrage_pro_chat', 'cpa_feed', 'tilda_profi', 'cgfreelance', 'geekjobs', 'habr_career',
+  'forwebdev', 'remoteok', 'internsgo', 'workado', 'uajobnow', 'robota_v_interneti_ua',
+  'digital_jobs_ua', 'itmozg', 'dou_kyiv'
+];
+
+async function fetchTelegramProductCardJobs() {
+  const stat = { id: 'telegram', name: `Telegram (${TG_PRODUCT_CARD_CHANNELS.length} каналів/чатів)`, market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  try {
+    const batchResults = await runWithConcurrency(TG_PRODUCT_CARD_CHANNELS, 15, async (handle) => {
+      try {
+        const res = await fetch(`https://t.me/s/${handle}`, {
+          headers: { 'User-Agent': UA },
+          signal: AbortSignal.timeout(4500)
+        });
+        if (!res.ok) return [];
+        const html = await res.text();
+        const msgs = html.split('tgme_widget_message_wrap').slice(1);
+        const found = [];
+        for (const msg of msgs.slice(-25)) {
+          const textM = msg.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+          if (!textM) continue;
+          const text = stripTags(textM[1].replace(/<br\s*\/?>/gi, '\n'));
+          if (text.length < 30) continue;
+          if (!UA_RELEVANT_RX.test(text) && !/(?:карточ\w*\s+товар|картк\w*\s+товар|менеджер\s+маркетплейс|wildberries|ozon|rozetka|prom\.ua|хорошоп|horoshop|shopify|amazon|etsy|ebay|інтернет-магазин|интернет-магазин|наповнен\w*\s+сайт|наполнен\w*\s+сайт)/i.test(text)) continue;
+          const postM = msg.match(/data-post="([^"]+)"/);
+          const timeM = msg.match(/datetime="([^"]+)"/);
+          const postUrl = postM ? `https://t.me/${postM[1]}` : `https://t.me/${handle}`;
+          const firstLine = text.split('\n').map(l => l.trim()).find(l => l.length > 6) || text.slice(0, 90);
+          const lead = buildLeadObject({
+            idSeed: postUrl,
+            title: firstLine.slice(0, 120),
+            text,
+            company: `@${handle}`,
+            sourceName: `TG @${handle}`,
+            sourceType: 'telegram',
+            url: postUrl,
+            market: 'ua',
+            publishedAt: timeM ? timeM[1] : undefined
+          });
+          if (lead) found.push(lead);
+        }
+        return found;
+      } catch {
+        return [];
+      }
+    });
+    for (const arr of batchResults) {
+      if (Array.isArray(arr)) items.push(...arr);
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
+// 5. DWS Lead local/synced TG superchats database (leads-data.json)
+async function fetchLocalDbProductCardLeads() {
+  const stat = { id: 'tg_chats_db', name: 'TG-чати (База DWS)', market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  try {
+    const dbPath = path.join(__dirname, '_data', 'leads-data.json');
+    if (fs.existsSync(dbPath)) {
+      const raw = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const arr = Array.isArray(raw) ? raw : (Array.isArray(raw.leads) ? raw.leads : []);
+      for (const l of arr) {
+        const hay = `${l.title || ''} ${l.text || ''}`;
+        if (!UA_RELEVANT_RX.test(hay) && !GLOBAL_RELEVANT_RX.test(hay)) continue;
+        const lead = buildLeadObject({
+          idSeed: l.id || l.url || l.title,
+          title: l.title || (l.text || '').slice(0, 90),
+          text: l.text || l.title || '',
+          company: l.authorName || l.sourceName || 'Telegram-чат',
+          sourceName: l.sourceName || 'TG-чат',
+          sourceType: 'telegram',
+          url: l.url || (l.authorUsername && l.authorUsername.startsWith('@') ? `https://t.me/${l.authorUsername.slice(1)}` : ''),
+          market: /global|usa|eu|reddit|upwork/i.test(String(l.country || '')) ? 'global' : 'ua',
+          publishedAt: l.createdAt
+        });
+        if (lead) {
+          if (l.authorUsername && l.authorUsername.startsWith('@')) {
+            lead.authorUsername = l.authorUsername;
+            lead.contacts.telegram = l.authorUsername;
+          }
+          items.push(lead);
+        }
+        if (items.length >= 40) break;
+      }
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
+// 6. Global Remote APIs (Remotive, Jobicy, Himalayas, RemoteOK, WeWorkRemotely, WorkingNomads, Arbeitnow)
+async function fetchGlobalRemoteApis() {
+  const stat = { id: 'global_remote', name: 'Global Remote (7 бірж)', market: 'global', status: 'online', count: 0 };
+  const items = [];
+  const seen = new Set();
+
+  const pushUnique = (lead) => {
+    if (!lead || seen.has(lead.url || lead.id)) return;
+    seen.add(lead.url || lead.id);
+    items.push(lead);
+  };
+
+  await Promise.allSettled([
+    // Remotive
+    (async () => {
+      const res = await fetch('https://remotive.com/api/remote-jobs?limit=150', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      for (const j of (data.jobs || [])) {
+        const hay = `${j.title} ${j.category || ''} ${(j.tags || []).join(' ')}`;
+        if (!GLOBAL_RELEVANT_RX.test(hay)) continue;
+        pushUnique(buildLeadObject({
+          idSeed: `remotive-${j.id}`,
+          title: `${j.title}${j.salary ? ` (${j.salary})` : ''}`,
+          text: `${j.title} at ${j.company_name}. ${j.salary ? `Salary: ${j.salary}. ` : ''}${stripTags(j.description || '').slice(0, 800)}`,
+          company: j.company_name || 'Remotive',
+          sourceName: 'Remotive',
+          sourceType: 'remotive',
+          url: j.url,
+          market: 'global',
+          publishedAt: j.publication_date
+        }));
+      }
+    })(),
+
+    // Jobicy
+    (async () => {
+      const res = await fetch('https://jobicy.com/api/v2/remote-jobs?count=50', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      for (const j of (data.jobs || [])) {
+        const hay = `${j.jobTitle} ${j.jobExcerpt || ''} ${j.jobIndustry || ''}`;
+        if (!GLOBAL_RELEVANT_RX.test(hay)) continue;
+        const salary = j.annualSalaryMin ? `$${j.annualSalaryMin}-$${j.annualSalaryMax || j.annualSalaryMin}` : '';
+        pushUnique(buildLeadObject({
+          idSeed: `jobicy-${j.id}`,
+          title: `${decodeHtml(j.jobTitle)}${salary ? ` (${salary})` : ''}`,
+          text: `${decodeHtml(j.jobTitle)} — ${decodeHtml(j.companyName || '')}. ${salary ? `Salary: ${salary}. ` : ''}${stripTags(j.jobExcerpt || '')}`,
+          company: decodeHtml(j.companyName || 'Jobicy'),
+          sourceName: 'Jobicy',
+          sourceType: 'jobicy',
+          url: j.url,
+          market: 'global',
+          publishedAt: j.pubDate
+        }));
+      }
+    })(),
+
+    // Himalayas
+    (async () => {
+      const res = await fetch('https://himalayas.app/jobs/api?limit=50', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      for (const j of (data.jobs || [])) {
+        const hay = `${j.title} ${j.excerpt || ''} ${(j.categories || []).join(' ')}`;
+        if (!GLOBAL_RELEVANT_RX.test(hay)) continue;
+        const salary = j.minSalary ? `$${j.minSalary}-$${j.maxSalary || j.minSalary}` : '';
+        pushUnique(buildLeadObject({
+          idSeed: `himalayas-${j.guid || j.applicationLink}`,
+          title: `${j.title}${salary ? ` (${salary})` : ''}`,
+          text: `${j.title} at ${j.companyName || ''}. ${salary ? `Salary: ${salary}. ` : ''}${stripTags(j.excerpt || '')}`,
+          company: j.companyName || 'Himalayas',
+          sourceName: 'Himalayas',
+          sourceType: 'himalayas',
+          url: j.applicationLink || j.guid,
+          market: 'global',
+          publishedAt: j.pubDate ? j.pubDate * 1000 : undefined
+        }));
+      }
+    })(),
+
+    // RemoteOK
+    (async () => {
+      const res = await fetch('https://remoteok.com/api', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const arr = await res.json().catch(() => []);
+      for (const j of (Array.isArray(arr) ? arr.slice(1, 150) : [])) {
+        const hay = `${j.position || ''} ${(j.tags || []).join(' ')}`;
+        if (!GLOBAL_RELEVANT_RX.test(hay)) continue;
+        const salary = j.salary_min ? `$${j.salary_min}-$${j.salary_max || j.salary_min}` : '';
+        pushUnique(buildLeadObject({
+          idSeed: `remoteok-${j.id}`,
+          title: `${j.position}${salary ? ` (${salary})` : ''}`,
+          text: `${j.position} at ${j.company || ''}. ${salary ? `Salary: ${salary}. ` : ''}${stripTags(j.description || '').slice(0, 700)}`,
+          company: j.company || 'RemoteOK',
+          sourceName: 'RemoteOK',
+          sourceType: 'remoteok',
+          url: j.url || j.apply_url,
+          market: 'global',
+          publishedAt: j.date
+        }));
+      }
+    })(),
+
+    // WeWorkRemotely RSS
+    (async () => {
+      const res = await fetch('https://weworkremotely.com/remote-jobs.rss', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const xml = await res.text();
+      const blocks = xml.split('<item>').slice(1, 150);
+      for (const b of blocks) {
+        const title = decodeHtml((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
+        const link = decodeHtml((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '');
+        const desc = stripTags((b.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '').slice(0, 700);
+        const pubDate = decodeHtml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
+        if (!GLOBAL_RELEVANT_RX.test(`${title} ${desc.slice(0, 250)}`)) continue;
+        pushUnique(buildLeadObject({
+          idSeed: link,
+          title,
+          text: desc,
+          company: title.includes(':') ? title.split(':')[0].trim() : 'WeWorkRemotely',
+          sourceName: 'WeWorkRemotely',
+          sourceType: 'wwr',
+          url: link,
+          market: 'global',
+          publishedAt: pubDate
+        }));
+      }
+    })(),
+
+    // WorkingNomads
+    (async () => {
+      const res = await fetch('https://www.workingnomads.com/api/exposed_jobs/', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const arr = await res.json().catch(() => []);
+      for (const j of (Array.isArray(arr) ? arr.slice(0, 150) : [])) {
+        const hay = `${j.title || ''} ${j.category_name || ''} ${j.tags || ''}`;
+        if (!GLOBAL_RELEVANT_RX.test(hay)) continue;
+        pushUnique(buildLeadObject({
+          idSeed: `wn-${j.url}`,
+          title: j.title,
+          text: `${j.title} at ${j.company_name || ''}. ${stripTags(j.description || '').slice(0, 700)}`,
+          company: j.company_name || 'WorkingNomads',
+          sourceName: 'WorkingNomads',
+          sourceType: 'workingnomads',
+          url: j.url,
+          market: 'global',
+          publishedAt: j.pub_date
+        }));
+      }
+    })(),
+
+    // Arbeitnow (EU / Global e-commerce & content roles)
+    (async () => {
+      const res = await fetch('https://www.arbeitnow.com/api/job-board-api', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return;
+      const json = await res.json().catch(() => ({}));
+      for (const j of (Array.isArray(json.data) ? json.data.slice(0, 150) : [])) {
+        const hay = `${j.title || ''} ${(j.tags || []).join(' ')}`;
+        if (!GLOBAL_RELEVANT_RX.test(hay)) continue;
+        pushUnique(buildLeadObject({
+          idSeed: `arbeitnow-${j.slug}`,
+          title: j.title,
+          text: `${j.title} at ${j.company_name || ''} (${j.location || 'EU/Remote'}). ${stripTags(j.description || '').slice(0, 700)}`,
+          company: j.company_name || 'Arbeitnow',
+          sourceName: 'Arbeitnow EU',
+          sourceType: 'arbeitnow',
+          url: j.url,
+          market: 'global',
+          publishedAt: j.created_at ? j.created_at * 1000 : undefined
+        }));
+      }
+    })()
+  ]);
+
+  stat.count = items.length;
+  stat.status = items.length > 0 ? 'online' : 'empty';
+  return { stat, items };
+}
+
+export async function scrapeProductCardJobs({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && jobsCache && (now - jobsCacheAt) < JOBS_CACHE_TTL_MS) {
+    return jobsCache;
+  }
+
+  const runners = [
+    fetchFreelancehuntJobs(),
+    fetchFreelanceUaJobs(),
+    fetchDouUaJobs(),
+    fetchDjinniJobs(),
+    fetchTelegramProductCardJobs(),
+    fetchLocalDbProductCardLeads(),
+    fetchGlobalRemoteApis()
+  ];
+
+  const settled = await Promise.allSettled(runners);
+  const sources = [];
+  const allItems = [];
+  const seenKey = new Set();
+
+  for (const r of settled) {
+    if (r.status !== 'fulfilled') continue;
+    sources.push(r.value.stat);
+    for (const it of r.value.items) {
+      const k = it.url || it.title.toLowerCase().slice(0, 60);
+      if (seenKey.has(k)) continue;
+      seenKey.add(k);
+      allItems.push(it);
+    }
+  }
+
+  allItems.sort((a, b) => (b.initialRating - a.initialRating) || (Date.parse(b.createdAt) - Date.parse(a.createdAt)));
+
+  const result = {
+    ok: true,
+    updatedAt: new Date().toISOString(),
+    total: allItems.length,
+    sources,
+    items: allItems
+  };
+
+  jobsCache = result;
+  jobsCacheAt = now;
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// MODE 2: LIVE E-COMMERCE CLIENT / STORE SCRAPER (FOR TABLES)
+// ---------------------------------------------------------------------------
+async function runWithConcurrency(list, limit, worker) {
+  const out = [];
+  let idx = 0;
+  async function next() {
+    while (idx < list.length) {
+      const i = idx++;
+      out[i] = await worker(list[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, () => next()));
+  return out;
+}
+
+async function enrichStoreContacts(url, isProm = false) {
+  const resObj = { phone: '', telegram: '', viber: '', email: '', instagram: '', cms: '', productHint: '' };
+  try {
+    await assertSafeExternalUrl(url);
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9,en;q=0.8' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(4800)
+    });
+    if (!res.ok) return resObj;
+    const html = await res.text();
+
+    // Detect CMS
+    if (/cdn\.shopify\.com|Shopify\.theme/i.test(html)) resObj.cms = 'Shopify';
+    else if (/horoshop|хорошоп/i.test(html)) resObj.cms = 'Хорошоп';
+    else if (/woocommerce|wp-content\/plugins\/woocommerce/i.test(html)) resObj.cms = 'WooCommerce';
+    else if (/opencart|index\.php\?route=product/i.test(html)) resObj.cms = 'OpenCart';
+    else if (isProm) resObj.cms = 'Prom.ua';
+
+    // Prom.ua embedded JSON phones ("phone":"+380 (95) 660-53-11")
+    const jsonPhoneM = html.match(/"phone":"([^"]{9,24})"/);
+    if (jsonPhoneM) {
+      resObj.phone = normalizeUaPhone(jsonPhoneM[1]) || jsonPhoneM[1].replace(/[^\d+]/g, '').slice(0, 16);
+    }
+    if (!resObj.phone) {
+      const telM = html.match(/href=["']tel:([^"']+)["']/i);
+      if (telM) resObj.phone = normalizeUaPhone(telM[1]) || telM[1].replace(/[^\d+]/g, '').slice(0, 16);
+    }
+    if (!resObj.phone) {
+      const uaPhones = html.match(/\+?380[\s-]?\(?(?:50|63|66|67|68|73|75|77|89|91|92|93|94|95|96|97|98|99)\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g) || [];
+      resObj.phone = uaPhones.map(normalizeUaPhone).find(Boolean) || '';
+    }
+
+    // Telegram
+    const tgMatches = html.matchAll(/https?:\/\/(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})/gi);
+    const tgSkip = new Set(['share', 's', 'addstickers', 'joinchat', 'prom_ua', 'promua', 'horoshop', 'shopify']);
+    for (const m of tgMatches) {
+      if (!tgSkip.has(m[1].toLowerCase())) {
+        resObj.telegram = '@' + m[1];
+        break;
+      }
+    }
+
+    // Viber
+    const viberM = html.match(/viber:\/\/(?:chat\?number=|add\?number=)(?:%2B|\+)?(\d{10,12})/i);
+    if (viberM) resObj.viber = normalizeUaPhone(viberM[1]) || ('+' + viberM[1]);
+    else if (resObj.phone && /^\+380/.test(resObj.phone)) resObj.viber = resObj.phone;
+
+    // Email
+    const emails = (html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g) || [])
+      .map(e => e.toLowerCase())
+      .filter(e => !/(?:\.png|\.jpg|\.jpeg|\.svg|\.webp|sentry|wixpress|example\.com|prom\.ua|shopify\.com|cloudflare|noreply|no-reply|email@address)/i.test(e));
+    if (emails.length) resObj.email = emails[0];
+
+    // Instagram
+    const igMatches = html.matchAll(/https?:\/\/(?:www\.)?instagram\.com\/([a-zA-Z0-9._]{3,30})/gi);
+    const igSkip = new Set(['p', 'reel', 'explore', 'accounts', 'stories', 'prom.ua', 'prom.business', 'shopify']);
+    for (const m of igMatches) {
+      if (!igSkip.has(m[1].toLowerCase())) {
+        resObj.instagram = '@' + m[1];
+        break;
+      }
+    }
+  } catch { /* silent */ }
+  return resObj;
+}
+
+async function scrapePromSellersByQuery(searchQuery, maxCount = 20) {
+  const companies = [];
+  const seenIds = new Set();
+  const res = await fetch(`https://prom.ua/ua/search?search_term=${encodeURIComponent(searchQuery)}`, {
+    headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' },
+    signal: AbortSignal.timeout(7500)
+  });
+  if (!res.ok) return companies;
+  const html = await res.text();
+  const rx = /"company":\{"id":(\d+),"__typename":"Company","name":"([^"]+)","slug":"([^"]+)"[^}]*?"regionName":"([^"]*)"[^}]*?(?:"opinionTotal":(\d+))?/g;
+  let m;
+  while ((m = rx.exec(html)) !== null) {
+    const id = m[1];
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    const name = decodeHtml(m[2].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+    const slug = m[3];
+    const region = decodeHtml(m[4].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+    const reviews = m[5] ? parseInt(m[5], 10) : 0;
+    companies.push({
+      id,
+      name,
+      website: `https://prom.ua/ua/c${id}-${slug}.html`,
+      region: region || 'Україна',
+      reviews
+    });
+    if (companies.length >= maxCount) break;
+  }
+  return companies;
+}
+
+async function searchGooglePlacesStores(textQuery, apiKey, maxCount = 20, lang = 'uk') {
+  if (!apiKey) return [];
+  try {
+    const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri'
+      },
+      body: JSON.stringify({ textQuery, languageCode: lang, maxResultCount: Math.min(20, maxCount) }),
+      signal: AbortSignal.timeout(8500)
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.places) ? data.places : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function scrapeProductCardClients({ source = 'prom_ua', niche = 'автотовари', region = 'Україна', limit = 20, googleMapsApiKey = '' } = {}) {
+  const cleanNiche = String(niche || 'автотовари').trim();
+  const cleanRegion = String(region || 'Україна').trim();
+  const maxStores = Math.min(30, Math.max(5, Number(limit) || 20));
+  const rawStores = [];
+
+  if (source === 'prom_ua' || source === 'wholesale_ua') {
+    const query = source === 'wholesale_ua' ? `${cleanNiche} опт` : cleanNiche;
+    const sellers = await scrapePromSellersByQuery(query, maxStores);
+    for (const s of sellers) {
+      rawStores.push({
+        name: s.name,
+        website: s.website,
+        platform: source === 'wholesale_ua' ? 'Опт / Prom.ua' : 'Prom.ua',
+        market: 'ua',
+        niche: cleanNiche,
+        region: s.region || cleanRegion,
+        productHint: s.reviews ? `${s.reviews} відгуків` : 'Активний селер',
+        isProm: true,
+        pain: source === 'wholesale_ua'
+          ? 'Оптовий постачальник — запропонувати регулярне наповнення та підготовку фідів для дропшиперів (ретейнер 15–20к ₴/міс)'
+          : 'Магазин на Prom.ua — запропонувати швидке розширення каталогу + SEO-картки (5 тестових безкоштовно)'
+      });
+    }
+  }
+
+  if (source === 'ua_stores' || source === 'wholesale_ua' || source === 'shopify_global') {
+    const apiKey = googleMapsApiKey || process.env.GOOGLE_MAPS_API_KEY || '';
+    if (apiKey && rawStores.length < maxStores) {
+      const q = source === 'shopify_global'
+        ? `${cleanNiche} online store ecommerce ${cleanRegion === 'Україна' ? 'USA' : cleanRegion}`
+        : (source === 'wholesale_ua'
+          ? `оптовий постачальник склад ${cleanNiche} ${cleanRegion}`
+          : `інтернет магазин ${cleanNiche} ${cleanRegion}`);
+      const places = await searchGooglePlacesStores(q, apiKey, maxStores - rawStores.length, source === 'shopify_global' ? 'en' : 'uk');
+      for (const p of places) {
+        const name = p.displayName?.text || 'Магазин';
+        const site = p.websiteUri || p.googleMapsUri || '';
+        const phone = normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || p.nationalPhoneNumber || '';
+        rawStores.push({
+          name,
+          website: site,
+          prePhone: phone,
+          platform: source === 'shopify_global' ? 'Shopify / E-commerce' : 'Інтернет-магазин UA',
+          market: source === 'shopify_global' ? 'global' : 'ua',
+          niche: cleanNiche,
+          region: p.formattedAddress || cleanRegion,
+          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0})` : '',
+          isProm: false,
+          pain: source === 'shopify_global'
+            ? 'Західний e-commerce магазин — запропонувати парсинг постачальників та чистий CSV-імпорт'
+            : 'Інтернет-магазин — запропонувати швидке наповнення новинок під ключ (5 тестових карток безкоштовно)'
+        });
+      }
+    }
+    // Fallback to Prom.ua if Places API returned nothing for UA store search
+    if (rawStores.length === 0 && source !== 'shopify_global') {
+      const sellers = await scrapePromSellersByQuery(cleanNiche, maxStores);
+      for (const s of sellers) {
+        rawStores.push({
+          name: s.name,
+          website: s.website,
+          platform: 'Prom.ua',
+          market: 'ua',
+          niche: cleanNiche,
+          region: s.region || cleanRegion,
+          productHint: s.reviews ? `${s.reviews} відгуків` : '',
+          isProm: true,
+          pain: 'Магазин на Prom.ua — запропонувати швидке розширення каталогу + SEO-картки'
+        });
+      }
+    }
+  }
+
+  const sliced = rawStores.slice(0, maxStores);
+  const enriched = await runWithConcurrency(sliced, 6, async (st) => {
+    const info = st.website && !st.website.includes('maps.google.com')
+      ? await enrichStoreContacts(st.website, st.isProm)
+      : { phone: '', telegram: '', viber: '', email: '', instagram: '', cms: '' };
+
+    const phone = info.phone || st.prePhone || '';
+    const viber = info.viber || (phone && /^\+380/.test(phone) ? phone : '');
+    const platform = info.cms || st.platform;
+
+    let group = 'catalog_growth';
+    if (st.market === 'global') group = 'global_agencies';
+    else if (source === 'wholesale_ua') group = 'wholesale_b2b';
+    else if (info.telegram || phone || viber) group = 'hot_stores';
+
+    return {
+      id: hashId('pcc', `${st.name}-${st.website}`),
+      name: st.name,
+      website: st.website,
+      platform,
+      market: st.market,
+      niche: st.niche,
+      region: st.region,
+      productHint: st.productHint || '',
+      phone,
+      telegram: info.telegram || '',
+      viber,
+      email: info.email || '',
+      instagram: info.instagram || '',
+      pain: st.pain,
+      group
+    };
+  });
+
+  const groups = {
+    hot_stores: [],
+    catalog_growth: [],
+    wholesale_b2b: [],
+    global_agencies: []
+  };
+  for (const item of enriched) {
+    if (groups[item.group]) groups[item.group].push(item);
+    else groups.catalog_growth.push(item);
+  }
+
+  return {
+    ok: true,
+    source,
+    niche: cleanNiche,
+    region: cleanRegion,
+    total: enriched.length,
+    groups,
+    items: enriched
+  };
+}
+
+// ---------------------------------------------------------------------------
+// AI OUTREACH (DenisWeb Studio Agency Positioning)
+// ---------------------------------------------------------------------------
+function buildOfflineProductCardOffer(item, isClientStore = false) {
+  const market = item.market || 'ua';
+  const platformsStr = (item.platforms && item.platforms.length)
+    ? item.platforms.join(', ')
+    : (item.platform || (market === 'global' ? 'Shopify / WooCommerce' : 'Rozetka / Prom.ua'));
+  const targetName = item.name || item.authorName || item.title || '';
+
+  if (market === 'global') {
+    if (isClientStore) {
+      return `Hi${targetName ? ` ${targetName} team` : ''}!
+
+I'm reaching out from DenisWeb Studio. We specialize in fast, accurate product catalog management, supplier data parsing, and clean CSV/bulk uploads for ${platformsStr}.
+
+If you regularly add new products or need to scale your store catalog (with clean variations, SEO descriptions, and watermark-free images), our team can handle 500–5,000+ SKUs 5x faster than manual entry.
+
+Send us 5 sample product links or SKUs — we'll prepare a free sample batch today so you can check the quality. Open to a quick test?`;
+    }
+    return `Hi! I saw your post regarding "${item.title || 'product catalog upload'}".
+
+Our agency, DenisWeb Studio, specializes in bulk product listing, supplier catalog migration, and clean CSV/feed preparation for ${platformsStr} (including proper variations, attributes, SEO copy, and clean images).
+
+We have a streamlined QA & import workflow that delivers 5x faster than manual data entry with zero formatting errors. Send over 5 sample links or SKUs and I'll prepare a free sample for you today so you can see the quality firsthand.`;
+  }
+
+  if (isClientStore) {
+    return `Вітаю! Бачу ваш магазин ${targetName ? `«${targetName}»` : ''} (${platformsStr}) — крутий асортимент.
+
+Я з веб-студії DenisWeb Studio, ми спеціалізуємося на швидкому наповненні та масштабуванні інтернет-магазинів під ключ. Якщо вам потрібно регулярно додавати нові позиції (з прайсів постачальників, інших сайтів або просто за списком назв/артикулів) — заберемо це повністю на себе: фото без водяних знаків, характеристики під фільтри, SEO-описи та правильні категорії.
+
+Робимо в 5 разів швидше за штатного контент-менеджера. Готові безкоштовно зробити 5 тестових карток із вашого списку, щоб ви оцінили рівень якості. Актуально зараз?`;
+  }
+
+  return `Вітаю! Зацікавив ваш запит «${item.title || 'наповнення карток товарів'}».
+
+Представляю команду DenisWeb Studio — професійно займаємося наповненням інтернет-магазинів і маркетплейсів (${platformsStr}). Працюємо як із готовими прайсами, так і «з нуля» лише за списком назв чи артикулів: підтягуємо якісні фото без водяних знаків, усі обов'язкові характеристики під модерацію та грамотні SEO-описи.
+
+У нас налагоджена система контролю якості, тому здаємо великі обсяги в 3–5 разів швидше за стандартні терміни (можемо працювати як відрядно за картку, так і на постійній основі).
+
+Готовий безкоштовно зробити 5 тестових карток прямо зараз, щоб ви оцінили якість. Скинете приклади товарів?`;
+}
+
+async function generateProductCardAiOffer(item, isClientStore = false, secretGeminiKey = '') {
+  const apiKey = secretGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+  const model = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
+  const fallback = buildOfflineProductCardOffer(item, isClientStore);
+
+  if (!apiKey || apiKey.trim().length < 10) {
+    return { offer: fallback, aiGenerated: false };
+  }
+
+  try {
+    const isGlobal = item.market === 'global';
+    const prompt = isGlobal
+      ? `You are a B2B sales manager at DenisWeb Studio (e-commerce agency specializing in bulk product listing, catalog migration, Shopify/WooCommerce/Amazon/eBay CSV & product uploads).
+Write a concise, confident, natural English outreach message (max 110 words) for this lead:
+Title/Store: ${item.title || item.name}
+Platform: ${(item.platforms || []).join(', ') || item.platform || 'E-commerce'}
+Details: ${(item.text || item.pain || '').slice(0, 500)}
+
+RULES:
+- Position as an agency with a streamlined QA & import workflow (NEVER mention bots, scripts, or AI).
+- Offer 5 free sample product cards/rows today to prove quality.
+- Direct, human, no placeholders like [Your Name].`
+      : `Ти — менеджер веб-студії DenisWeb Studio, яка спеціалізується на швидкому наповненні інтернет-магазинів і маркетплейсів (Rozetka, Prom.ua, Хорошоп, Zakupka, Bigl, Shopify) картками товарів під ключ.
+Напиши коротке, ділове, впевнене повідомлення українською мовою (до 110 слів) для цього ліда:
+Назва/Магазин: ${item.title || item.name}
+Платформа: ${(item.platforms || []).join(', ') || item.platform || 'Інтернет-магазин'}
+Деталі: ${(item.text || item.pain || '').slice(0, 500)}
+
+ПРАВИЛА:
+- Пиши від імені студії DenisWeb Studio (НІКОЛИ не згадуй скрипти, парсери чи ботів — кажи «налагоджена система контролю якості та імпорту / команда»).
+- Обов'язково запропонуй зробити 5 тестових карток безкоштовно, щоб замовник оцінив якість.
+- Без води, без дужок типу [Ім'я].`;
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.35 }
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text && text.length > 30) return { offer: text, aiGenerated: true };
+    }
+  } catch { /* fallback */ }
+  return { offer: fallback, aiGenerated: false };
+}
+
+// ---------------------------------------------------------------------------
+// Serverless / Express HTTP Handler
+// ---------------------------------------------------------------------------
+export default async function handler(req, res) {
+  applySecurityHeaders(res);
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const session = requireAuth(req, res, { ownerOnly: false });
+  if (!session) return;
+
+  try {
+    if (req.method === 'GET') {
+      const force = req.query?.force === '1' || req.query?.refresh === '1';
+      const data = await scrapeProductCardJobs({ force });
+      return res.status(200).json(data);
+    }
+
+    if (req.method === 'POST') {
+      const body = req.body || {};
+      const action = body.action || 'search-clients';
+
+      if (action === 'search-clients') {
+        const data = await scrapeProductCardClients({
+          source: body.source || 'prom_ua',
+          niche: body.niche || 'автотовари',
+          region: body.region || 'Україна',
+          limit: body.limit || 20,
+          googleMapsApiKey: session.secrets?.GOOGLE_MAPS_API_KEY || ''
+        });
+        return res.status(200).json(data);
+      }
+
+      if (action === 'ai-offer') {
+        const out = await generateProductCardAiOffer(
+          body.item || {},
+          !!body.isClientStore,
+          session.secrets?.GEMINI_API_KEY || ''
+        );
+        return res.status(200).json({ ok: true, ...out });
+      }
+
+      return res.status(400).json({ error: 'Unknown action' });
+    }
+
+    return res.status(405).json({ error: 'Method not allowed' });
+  } catch (err) {
+    console.error('[ProductCards API] error:', err.message);
+    return res.status(500).json({ error: err.message || 'Internal error' });
+  }
+}

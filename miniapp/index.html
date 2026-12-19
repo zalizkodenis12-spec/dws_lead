@@ -832,6 +832,100 @@
         </div>
       </section>
 
+      <!-- ============================================================
+           VIEW 10: PRODUCT CARDS (КАРТКИ ТОВАРІВ — ВАКАНСІЇ + ПОШУК КЛІЄНТІВ)
+           ============================================================ -->
+      <section id="tab-product-cards" class="tab-view">
+        <div class="view-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <h2 class="view-title">Картки товарів</h2>
+            <span class="view-count" id="pcTotalBadge"><span id="pcTotalNum">0</span> <span id="pcTotalLabel">знайдено</span></span>
+          </div>
+          <button type="button" id="pcRefreshJobsBtn" class="bounty-refresh-btn" title="Оновити живий парсинг">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <span>Скан</span>
+          </button>
+        </div>
+
+        <!-- Oval Mode Switcher: Вакансії ↔ Пошук клієнтів (Таблиці) -->
+        <div class="nfc-mode-oval-toggle" id="pcModeToggle" style="margin-bottom: 12px;">
+          <button type="button" class="nfc-mode-oval-btn active" data-pc-mode="vacancies">Вакансії / Замовлення</button>
+          <button type="button" class="nfc-mode-oval-btn" data-pc-mode="clients">Пошук клієнтів</button>
+        </div>
+
+        <!-- MODE 1: ВАКАНСІЇ ТА ЗАМОВЛЕННЯ (1-в-1 логіка + AI першої вкладки) -->
+        <div id="pcVacanciesView">
+          <!-- Market & Type & Sort Quick Filters -->
+          <div class="bounty-quick-filters" id="pcQuickFilters" style="margin-bottom:8px;">
+            <button type="button" class="bounty-qchip active" data-pc-market="all">Всі ринки</button>
+            <button type="button" class="bounty-qchip" data-pc-market="ua">🇺🇦 Україна</button>
+            <button type="button" class="bounty-qchip" data-pc-market="global">🌍 Захід</button>
+            <button type="button" class="bounty-qchip" data-pc-type="permanent">Постійна</button>
+            <button type="button" class="bounty-qchip" data-pc-type="oneoff">Разові</button>
+            <button type="button" class="bounty-qchip" id="pcSortBtn">Сорт: AI ↓</button>
+          </div>
+
+          <!-- Platform Filter Pills -->
+          <div class="bounty-plat-pills" id="pcPlatformPills" style="margin-bottom:10px;">
+            <button type="button" class="bounty-plat-pill active" data-pc-plat="all">Всі платформи</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="rozetka">Rozetka</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="prom">Prom.ua</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="horoshop">Хорошоп</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="olx">OLX</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="opencart">OpenCart</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="shopify">Shopify</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="woocommerce">WooCommerce</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="amazon">Amazon</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="ebay">eBay</button>
+            <button type="button" class="bounty-plat-pill" data-pc-plat="etsy">Etsy</button>
+          </div>
+
+          <!-- Search Bar + Expand All (1-в-1 як у Заявках) -->
+          <div class="search-bar" style="margin-bottom:10px;">
+            <input type="text" id="pcSearchInput" class="search-input" placeholder="Пошук: контент-менеджер, Rozetka, Shopify, CSV...">
+            <button type="button" id="pcToggleExpandBtn" class="search-btn" title="Розгорнути/згорнути тексти" style="padding:0 12px;">↕</button>
+          </div>
+
+          <!-- Collapsible Live Sources Health Panel -->
+          <div class="bounty-status-panel" id="pcStatusPanel">
+            <button type="button" class="bounty-status-toggle" id="pcStatusToggleBtn">
+              <span id="pcStatusSummary">Живий парсинг джерел: перевірка...</span>
+              <svg class="bounty-status-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div class="bounty-status-grid" id="pcStatusGrid" style="display:none;"></div>
+          </div>
+
+          <!-- Vacancies Feed -->
+          <div id="pcLeadsList" class="cards-feed"></div>
+        </div>
+
+        <!-- MODE 2: ПОШУК КЛІЄНТІВ / МАГАЗИНІВ (1-в-1 дизайн та таблиці Скрапінгу) -->
+        <div id="pcClientsView" style="display:none;">
+          <div class="scrape-sources">
+            <button type="button" class="scrape-source-btn" data-pc-scrape-source="prom_ua">
+              <span class="scrape-source-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+              </span>
+              <span class="scrape-source-meta">
+                <strong>Prom.ua / Укр. магазини</strong>
+                <small>Телефони, Viber, TG селерів</small>
+              </span>
+            </button>
+            <button type="button" class="scrape-source-btn" data-pc-scrape-source="shopify_global">
+              <span class="scrape-source-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+              </span>
+              <span class="scrape-source-meta">
+                <strong>Опт / Захід (Shopify)</strong>
+                <small>Постачальники, Email, White-Label</small>
+              </span>
+            </button>
+          </div>
+
+          <div id="pcScrapeJobsList" class="scrape-jobs"></div>
+        </div>
+      </section>
+
     </main>
 
     <!-- ============================================================
@@ -873,6 +967,10 @@
       <button class="nav-btn" data-tab="tab-bounties">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
         <span data-i18n="nav.bounties">Баунті</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-product-cards">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+        <span data-i18n="nav.productCards">Картки</span>
       </button>
     </nav>
 
@@ -2768,9 +2866,83 @@
     </div>
   </div>
 
+  <!-- MODAL: НОВИЙ ПОШУК КЛІЄНТІВ (КАРТКИ ТОВАРІВ) -->
+  <div id="modalPcScrape" class="modal-overlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title" style="flex:1;text-align:center;">Новий пошук магазинів</h3>
+        <button type="button" class="modal-close" data-close="modalPcScrape">✕</button>
+      </div>
+      <div class="modal-body" style="padding:16px;">
+        <div class="form-group">
+          <label class="form-label">ДЖЕРЕЛО КЛІЄНТІВ</label>
+          <div class="pc-source-grid" id="pcScrapeSourceSeg">
+            <button type="button" class="pc-src-btn active" data-val="prom_ua">Prom.ua магазини</button>
+            <button type="button" class="pc-src-btn" data-val="wholesale_ua">Опт / Постачальники</button>
+            <button type="button" class="pc-src-btn" data-val="ua_stores">Хорошоп / Укр. сайти</button>
+            <button type="button" class="pc-src-btn" data-val="shopify_global">Захід (Shopify / EU)</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">НІША ТОВАРІВ</label>
+          <input type="text" id="pcScrapeNicheInput" class="form-input" value="автотовари" placeholder="автотовари, інструменти, auto parts...">
+          <div class="pc-niche-presets" id="pcNichePresets">
+            <button type="button" data-niche="автотовари">Автотовари</button>
+            <button type="button" data-niche="інструменти">Інструменти</button>
+            <button type="button" data-niche="електроніка">Електроніка</button>
+            <button type="button" data-niche="одяг">Одяг</button>
+            <button type="button" data-niche="косметика">Косметика</button>
+            <button type="button" data-niche="зоотовари">Зоотовари</button>
+            <button type="button" data-niche="auto parts">Auto Parts (EN)</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">МІСТО / РЕГІОН</label>
+          <input type="text" id="pcScrapeRegionInput" class="form-input" value="Україна" placeholder="Київ, Україна або USA / UK">
+        </div>
+        <div class="form-group">
+          <label class="form-label">ЛІМІТ МАГАЗИНІВ</label>
+          <div class="seg-control" id="pcScrapeLimitSeg">
+            <button type="button" class="seg-btn" data-val="10">10</button>
+            <button type="button" class="seg-btn active" data-val="20">20</button>
+            <button type="button" class="seg-btn" data-val="30">30</button>
+          </div>
+        </div>
+        <button type="button" id="pcSubmitScrapeBtn" class="btn btn--fill btn--block" style="margin-top:12px;padding:14px;font-weight:800;">
+          ЗАПУСТИТИ ЖИВИЙ ПОШУК
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AI-ВІДГУК / AI-ЛИСТ ДЛЯ КАРТОК ТОВАРІВ -->
+  <div id="modalPcOffer" class="modal-overlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title" id="pcOfferModalTitle">AI-відгук (DenisWeb Studio)</h3>
+        <button type="button" class="modal-close" data-close="modalPcOffer">✕</button>
+      </div>
+      <div class="modal-body" style="padding:16px;">
+        <div id="pcOfferScoreBox" class="pc-score-box" style="display:none;"></div>
+        <div id="pcOfferSkeleton" style="display:none;padding:10px 0;">
+          <div class="skeleton skeleton-text" style="width:92%;"></div>
+          <div class="skeleton skeleton-text" style="width:84%;"></div>
+          <div class="skeleton skeleton-text" style="width:70%;"></div>
+        </div>
+        <textarea id="pcOfferTextarea" class="form-textarea" rows="8" style="width:100%;font-size:0.86rem;line-height:1.45;"></textarea>
+        <div id="pcOfferContactsRow" class="pc-contact-pills" style="margin:12px 0;"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+          <button type="button" id="pcOfferCopyBtn" class="btn btn--fill" style="padding:12px;font-weight:800;">СКОПІЮВАТИ ТЕКСТ</button>
+          <button type="button" id="pcOfferCrmBtn" class="btn btn--out" style="padding:12px;font-weight:800;">+ В CRM</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Leaflet Interactive Maps JS Engine -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="js/app.js?v=4.9.4"></script>
+  <script src="js/app.js?v=4.9.5"></script>
+  <script src="js/product-cards.js?v=4.9.5"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
