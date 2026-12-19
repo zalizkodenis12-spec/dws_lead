@@ -112,7 +112,7 @@ const UA_RELEVANT_RX = /(?:контент[\s-]*менеджер|картк\w*\s+
 
 const GLOBAL_RELEVANT_RX = /(?:shopify|woocommerce|amazon\s+(?:fba|seller|listing|catalog|specialist|manager|coordinator|assistant|account)|ebay\s+(?:listing|seller|store)|etsy\s+(?:shop|listing)|e-?commerce\s+(?:manager|specialist|coordinator|assistant|operations|content|catalog|merchandising|listing|data|admin)|product\s+(?:listing|upload|catalog|data\s+entry|content|merchandising|operations)|catalog\s+(?:manager|specialist|coordinator|assistant|admin)|bulk\s+upload|csv\s+(?:import|upload|product)|data\s+entry\s+(?:specialist|clerk|assistant|ecommerce)|merchandising\s+(?:specialist|coordinator|manager|assistant)|marketplace\s+(?:manager|specialist|coordinator)|content\s+(?:manager|specialist|coordinator|operations|reviewer|editor|moderator)\b)/i;
 
-const ANTI_NOISE_RX = /(?:senior\s+(?:software|backend|frontend|devops|data|ml|ai|platform|security|cloud|staff|principal|qa|mobile|systems|shopify|wordpress|meta\s+ads|ppc|seo)\s+(?:engineer|developer|specialist)|staff\s+engineer|principal\s+engineer|kubernetes|terraform|rust\s+developer|c\+\+\s+engineer|ios\s+developer|android\s+developer|blockchain\s+engineer|smart\s+contract|penetration\s+tester|управлени\w+\s+репутац|for\s+hire|\[for\s*hire\]|шукаю\s+роботу|ищу\s+работу|резюме\b)/i;
+const ANTI_NOISE_RX = /(?:(?:senior|middle|junior|lead|part[\s-]*time|full[\s-]*time)?\s*(?:software|backend|frontend|full[\s-]*stack|web|devops|data|ml|ai|platform|security|cloud|staff|principal|qa|mobile|systems|shopify|wordpress|woocommerce|php|python|node|react|vue|angular|java|dotnet|\.net|golang|rust|c\+\+|ios|android|blockchain|solidity)\s+(?:engineer|developer|programmer|architect|розробник|програміст)|(?:senior|middle|junior|lead)?\s*(?:meta\s+ads|google\s+ads|ppc|seo|smm|media\s*buy\w*|traffic)\s+(?:specialist|manager|buyer)|staff\s+engineer|principal\s+engineer|kubernetes|terraform|smart\s+contract|penetration\s+tester|управлени\w+\s+репутац|for\s+hire|\[for\s*hire\]|шукаю\s+роботу|ищу\s+работу|резюме\b)/i;
 
 function detectPlatforms(text = '') {
   const found = [];
@@ -853,14 +853,46 @@ async function enrichStoreContacts(url, isProm = false) {
       .filter(e => !/(?:\.png|\.jpg|\.jpeg|\.svg|\.webp|sentry|wixpress|example\.com|prom\.ua|shopify\.com|cloudflare|noreply|no-reply|email@address)/i.test(e));
     if (emails.length) resObj.email = emails[0];
 
-    // Instagram
+    // Instagram (filter out Prom.ua & platform footer handles like prom.pompom)
     const igMatches = html.matchAll(/https?:\/\/(?:www\.)?instagram\.com\/([a-zA-Z0-9._]{3,30})/gi);
-    const igSkip = new Set(['p', 'reel', 'explore', 'accounts', 'stories', 'prom.ua', 'prom.business', 'shopify']);
+    const igSkip = new Set(['p', 'reel', 'explore', 'accounts', 'stories', 'prom.ua', 'prom.business', 'prom.pompom', 'shopify', 'rozetka.com.ua', 'horoshop']);
     for (const m of igMatches) {
       if (!igSkip.has(m[1].toLowerCase())) {
         resObj.instagram = '@' + m[1];
         break;
       }
+    }
+
+    // If standalone site (non-Prom) is missing Telegram or Email, check /contacts page too
+    if (!isProm && (!resObj.telegram || !resObj.email || !resObj.phone)) {
+      try {
+        const origin = new URL(url).origin;
+        const cUrl = origin + '/contacts';
+        await assertSafeExternalUrl(cUrl);
+        const cRes = await fetch(cUrl, {
+          headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9,en;q=0.8' },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(3000)
+        });
+        if (cRes.ok) {
+          const cHtml = await cRes.text();
+          if (!resObj.phone) {
+            const cTel = cHtml.match(/href=["']tel:([^"']+)["']/i);
+            if (cTel) resObj.phone = normalizeUaPhone(cTel[1]) || cTel[1].replace(/[^\d+]/g, '').slice(0, 16);
+          }
+          if (!resObj.telegram) {
+            for (const m of cHtml.matchAll(/https?:\/\/(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})/gi)) {
+              if (!tgSkip.has(m[1].toLowerCase())) { resObj.telegram = '@' + m[1]; break; }
+            }
+          }
+          if (!resObj.email) {
+            const cEmails = (cHtml.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g) || [])
+              .map(e => e.toLowerCase())
+              .filter(e => !/(?:\.png|\.jpg|\.jpeg|\.svg|\.webp|sentry|wixpress|example\.com|prom\.ua|shopify\.com|cloudflare|noreply|no-reply|email@address)/i.test(e));
+            if (cEmails.length) resObj.email = cEmails[0];
+          }
+        }
+      } catch { /* silent */ }
     }
   } catch { /* silent */ }
   return resObj;
@@ -1147,7 +1179,7 @@ RULES:
 // Serverless / Express HTTP Handler
 // ---------------------------------------------------------------------------
 export default async function handler(req, res) {
-  applySecurityHeaders(res);
+  applySecurityHeaders(req, res);
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') return res.status(200).end();

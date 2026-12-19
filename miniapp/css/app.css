@@ -5902,3 +5902,66 @@ body.dark-theme .nfc-outreach-bottom-btn {
   gap: 8px;
   margin-top: 12px;
 }
+
+/* Slim Mode Switcher for Product Cards (Вакансії | Магазини) */
+.pc-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  background: var(--white);
+  border: 1.5px solid var(--accent, #0066FF);
+  border-radius: 999px;
+  padding: 2px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.pc-mode-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--accent, #0066FF);
+  font-family: var(--ffh);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+  white-space: nowrap;
+}
+
+.pc-mode-btn.active {
+  background: var(--accent, #0066FF);
+  color: #ffffff;
+}
+
+#pcRefreshJobsBtn.loading svg {
+  animation: bountySpin 0.8s linear infinite;
+}
+
+.pc-modal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pc-modal-pill {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  color: var(--text);
+  font-family: var(--ffh);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pc-modal-pill.active {
+  background: var(--accent, #0066FF);
+  border-color: var(--accent, #0066FF);
+  color: #ffffff;
+}

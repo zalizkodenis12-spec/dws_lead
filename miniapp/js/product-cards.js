@@ -1,6 +1,7 @@
 /**
- * DWS Lead — Product Cards Tab Controller (Вакансії / Замовлення ↔ Пошук клієнтів)
- * 1-to-1 DWS Lead visual & AI logic tailored specifically for Product Card Filling / Content Management.
+ * DWS Lead — Product Cards Tab Controller
+ * Mode 1 ("Вакансії"): 1-to-1 clone of Tab 1 (Заявки) UI + live content-manager / product-cards feed.
+ * Mode 2 ("Магазини"): 1-to-1 clone of Tab 5 (Скрапінг) UI + live Prom.ua / UA / Shopify store contact finder.
  */
 
 (function () {
@@ -8,11 +9,25 @@
 
   const PC_STORAGE_KEY = 'dws_pc_client_jobs_v1';
 
+  const PC_PLATFORM_LABELS = {
+    all: 'Платформи',
+    rozetka: 'Rozetka',
+    prom: 'Prom.ua',
+    horoshop: 'Хорошоп',
+    olx: 'OLX',
+    opencart: 'OpenCart',
+    shopify: 'Shopify',
+    woocommerce: 'WooCommerce',
+    amazon: 'Amazon',
+    ebay: 'eBay',
+    etsy: 'Etsy'
+  };
+
   const PC_CLIENT_CATS = [
-    { key: 'hot_stores', label: '🔥 Гарячі магазини (TG / Viber / Тел)' },
-    { key: 'catalog_growth', label: '📦 Магазини під розширення (Сайт / Email)' },
-    { key: 'wholesale_b2b', label: '🏭 Опт & Постачальники (Ретейнер)' },
-    { key: 'global_agencies', label: '🌍 Західні Shopify / Агенції (White-Label)' }
+    { key: 'hot_stores', label: 'Гарячі магазини (TG / Viber / Тел)' },
+    { key: 'catalog_growth', label: 'Магазини під розширення (Сайт / Email)' },
+    { key: 'wholesale_b2b', label: 'Опт & Постачальники (Ретейнер)' },
+    { key: 'global_agencies', label: 'Західні Shopify / Агенції' }
   ];
 
   const pcState = {
@@ -25,10 +40,10 @@
     market: 'all', // 'all' | 'ua' | 'global'
     jobType: 'all', // 'all' | 'permanent' | 'oneoff'
     platform: 'all',
-    sortBy: 'ai', // 'ai' | 'budget_desc' | 'budget_asc' | 'newest'
+    sortBy: 'ai', // 'ai' | 'budget_desc' | 'newest'
     search: '',
     expandedAll: false,
-    // Client tables (Mode 2)
+    // Mode 2 (Магазини / Таблиці)
     jobs: [],
     openJobs: new Set(),
     openCats: new Set(),
@@ -95,18 +110,27 @@
     if (!iso) return 'Сьогодні';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return 'Сьогодні';
-    return d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' }) + ' ' +
+    return d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' }) + ', ' +
       d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
   }
 
+  function firstSentence(text = '') {
+    if (typeof getFirstSentence === 'function') return getFirstSentence(text);
+    const s = String(text || '').trim();
+    if (s.length <= 160) return s;
+    const m = s.match(/^[^.!?\n]+[.!?]/);
+    if (m && m[0].length >= 30 && m[0].length <= 210) return m[0];
+    return s.slice(0, 165).trim() + '…';
+  }
+
   // -------------------------------------------------------------------------
-  // MODE SWITCHER
+  // MODE SWITCHER (Вакансії | Магазини)
   // -------------------------------------------------------------------------
   function setPcMode(mode) {
     pcState.mode = mode === 'clients' ? 'clients' : 'vacancies';
     pcHaptic('light');
 
-    document.querySelectorAll('#pcModeToggle .nfc-mode-oval-btn').forEach(btn => {
+    document.querySelectorAll('#pcModeToggle .pc-mode-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.pcMode === pcState.mode);
     });
 
@@ -135,7 +159,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // MODE 1: VACANCIES / ORDERS
+  // MODE 1: ВАКАНСІЇ (1-в-1 клон Заявок)
   // -------------------------------------------------------------------------
   function getFilteredPcJobs() {
     const q = (pcState.search || '').trim().toLowerCase();
@@ -153,12 +177,6 @@
     list = list.slice();
     if (pcState.sortBy === 'budget_desc') {
       list.sort((a, b) => (b.budgetUah || 0) - (a.budgetUah || 0) || (b.initialRating || 0) - (a.initialRating || 0));
-    } else if (pcState.sortBy === 'budget_asc') {
-      list.sort((a, b) => {
-        const av = a.budgetUah > 0 ? a.budgetUah : 9999999;
-        const bv = b.budgetUah > 0 ? b.budgetUah : 9999999;
-        return av - bv;
-      });
     } else if (pcState.sortBy === 'newest') {
       list.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
     } else {
@@ -167,99 +185,102 @@
     return list;
   }
 
-  function renderPcSourcesStatus() {
-    const summaryEl = document.getElementById('pcStatusSummary');
-    const gridEl = document.getElementById('pcStatusGrid');
-    if (!summaryEl || !gridEl) return;
+  function renderPcActiveFilterChips() {
+    const row = document.getElementById('pcActiveFiltersContainer');
+    const platLbl = document.getElementById('pcActivePlatformLabel');
+    if (platLbl) platLbl.textContent = PC_PLATFORM_LABELS[pcState.platform] || 'Платформи';
+    if (!row) return;
 
-    const stats = pcState.sources || [];
-    if (!stats.length) {
-      summaryEl.textContent = pcState.loading ? 'Йде живий парсинг бірж та каналів...' : 'Живий парсинг джерел: натисніть Скан';
-      return;
+    const chips = [];
+    if (pcState.platform !== 'all') {
+      chips.push(`<span class="active-chip">${pcEsc(PC_PLATFORM_LABELS[pcState.platform] || pcState.platform)} <button type="button" data-pc-clear="platform">×</button></span>`);
+    }
+    if (pcState.market !== 'all') {
+      chips.push(`<span class="active-chip">${pcState.market === 'ua' ? '🇺🇦 Україна' : '🌍 Захід'} <button type="button" data-pc-clear="market">×</button></span>`);
+    }
+    if (pcState.jobType !== 'all') {
+      chips.push(`<span class="active-chip">${pcState.jobType === 'oneoff' ? 'Разові' : 'Постійна'} <button type="button" data-pc-clear="jobType">×</button></span>`);
+    }
+    if (pcState.sortBy !== 'ai') {
+      chips.push(`<span class="active-chip">${pcState.sortBy === 'budget_desc' ? 'Бюджет ↓' : 'Нові ↓'} <button type="button" data-pc-clear="sortBy">×</button></span>`);
     }
 
-    const activeCnt = stats.filter(s => s.status === 'online' && s.count > 0).length;
-    summaryEl.textContent = `Джерела (${stats.length}): ${activeCnt} активні · знайдено ${pcState.items.length}`;
-
-    gridEl.innerHTML = stats.map(s => {
-      const dot = s.status === 'online' && s.count > 0 ? '#10B981' : (s.status === 'offline' ? '#EF4444' : '#94A3B8');
-      return `<div class="bounty-status-chip" style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:8px;background:var(--gray);font-size:0.74rem;">
-        <span><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${dot};margin-right:6px;"></span>${pcEsc(s.name)}</span>
-        <strong>${s.count || 0}</strong>
-      </div>`;
-    }).join('');
+    if (chips.length) {
+      row.innerHTML = chips.join('');
+      row.style.display = 'flex';
+    } else {
+      row.innerHTML = '';
+      row.style.display = 'none';
+    }
   }
 
   function renderPcVacancies() {
     const listEl = document.getElementById('pcLeadsList');
     if (!listEl) return;
 
-    renderPcSourcesStatus();
+    renderPcActiveFilterChips();
     updatePcHeaderCounter();
 
     if (pcState.loading && !pcState.items.length) {
       listEl.innerHTML = [1, 2, 3].map(() => `
-        <article class="lead-card">
+        <div class="lead-card">
           <div class="skeleton skeleton-text" style="width:72%;height:16px;margin-bottom:10px;"></div>
           <div class="skeleton skeleton-text" style="width:95%;"></div>
           <div class="skeleton skeleton-text" style="width:65%;"></div>
-        </article>`).join('');
+        </div>`).join('');
       return;
     }
 
     const filtered = getFilteredPcJobs();
     if (!filtered.length) {
       listEl.innerHTML = `
-        <div class="empty-state" style="text-align:center;padding:32px 16px;color:var(--muted);">
-          <div style="font-size:1.5rem;margin-bottom:8px;">📦</div>
-          <div style="font-weight:700;color:var(--text);margin-bottom:4px;">Нічого не знайдено за цими фільтрами</div>
-          <div style="font-size:0.82rem;">Спробуйте скинути фільтр платформи або натисніть «Скан» для оновлення.</div>
+        <div class="empty-state" style="text-align:center; padding: 40px 20px; color: var(--muted);">
+          <p style="font-weight:600; font-size:1.02rem; color: var(--text);">Вакансії за обраними фільтрами відсутні</p>
+          <p style="font-size:0.84rem; margin-top:6px;">Спробуйте скинути фільтри або натисніть кнопку оновлення зверху</p>
         </div>`;
       return;
     }
 
     const crmSet = new Set((window.state?.crm || []).map(c => c.leadId));
 
+    // Exact 1-to-1 clone of renderLeads() card markup from Заявки
     listEl.innerHTML = filtered.map(item => {
       const inCrm = crmSet.has('pc-' + item.id);
-      const letter = (item.authorName || item.sourceName || 'К').charAt(0).toUpperCase();
-      const shortText = pcState.expandedAll
-        ? item.text
-        : (item.text.length > 220 ? item.text.slice(0, 220) + '…' : item.text);
-      const platBadges = (item.platforms || []).map(p => `<span class="lead-tag" style="background:rgba(0,102,255,0.1);color:#0066FF;">${pcEsc(p)}</span>`).join('');
+      const authorUser = item.contacts?.telegram || item.sourceName || '@source';
+      const authorInitial = (item.authorName || item.sourceName || 'К').replace('@', '').charAt(0).toUpperCase();
+      const subline = `${formatDateShort(item.createdAt)} , ${authorUser}`;
+      const displayText = pcState.expandedAll ? item.text : firstSentence(item.text);
+      const platTags = (item.platforms || []).slice(0, 3).map(p =>
+        `<span class="lead-tag">${pcEsc(PC_PLATFORM_LABELS[p] || p)}</span>`
+      ).join('');
 
       return `
-        <article class="lead-card" data-pc-id="${pcEsc(item.id)}">
+        <div class="lead-card" data-pc-id="${pcEsc(item.id)}">
           <div class="lead-card-header">
-            <div class="lead-author-avatar">${pcEsc(letter)}</div>
-            <div class="lead-header-info">
+            <div class="lead-author-avatar">${pcEsc(authorInitial)}</div>
+            <div class="lead-card-header-middle">
               <div class="lead-card-title">${pcEsc(item.title)}</div>
-              <div class="lead-card-subline">${pcEsc(formatDateShort(item.createdAt))} · ${pcEsc(item.sourceName)}</div>
+              <div class="lead-card-subline">${pcEsc(subline)}</div>
             </div>
-            <button type="button" class="ai-rating-square-btn" data-pc-act="ai-offer" data-pc-id="${pcEsc(item.id)}">
-              <span style="font-size:0.78rem;font-weight:900;">${item.initialRating || 75}</span>
-              <span style="font-size:0.62rem;">AI</span>
+            <button type="button" class="ai-rating-square-btn" data-pc-act="ai-offer" data-pc-id="${pcEsc(item.id)}" title="AI оцінка: ${item.initialRating || 75}/100">
+              AI<br>оцінка
             </button>
           </div>
-          <div class="lead-text">${pcEsc(shortText)}</div>
+
+          <div class="lead-text" data-pc-act="toggle-text" data-pc-id="${pcEsc(item.id)}">${pcEsc(displayText)}</div>
+
           <div class="lead-tags-row">
-            <span class="lead-tag budget">${pcEsc(item.budgetLabel || 'Договірний')}</span>
+            <span class="lead-tag budget">Бюджет: ${pcEsc(item.budgetLabel || 'Договірний')}</span>
             <span class="lead-tag country">${pcEsc(item.country || '🇺🇦 Україна')}</span>
-            <span class="lead-tag">${pcEsc(item.jobTypeLabel || 'Вакансія')}</span>
-            ${platBadges}
+            ${platTags}
           </div>
-          <div class="pc-card-actions">
-            <button type="button" class="btn btn--fill" data-pc-act="ai-offer" data-pc-id="${pcEsc(item.id)}" style="padding:10px 8px;font-size:0.76rem;font-weight:800;">
-              AI-ВІДГУК
-            </button>
-            <button type="button" class="btn ${inCrm ? 'btn--out' : 'btn--take-crm'}" data-pc-act="take-crm" data-pc-id="${pcEsc(item.id)}" style="padding:10px 8px;font-size:0.76rem;font-weight:800;" ${inCrm ? 'disabled' : ''}>
-              ${inCrm ? 'В CRM ✓' : 'ВЗЯТИ В CRM'}
-            </button>
-            <button type="button" class="btn btn--out" data-pc-act="open-url" data-pc-id="${pcEsc(item.id)}" style="padding:10px 10px;font-size:0.76rem;font-weight:800;" title="Відкрити джерело">
-              ↗
+
+          <div class="lead-actions-row">
+            <button type="button" class="btn btn--fill btn--block btn--take-crm ${inCrm ? 'btn--out' : ''}" data-pc-act="ai-offer" data-pc-id="${pcEsc(item.id)}">
+              ${inCrm ? 'В РОБОТІ ✓' : 'ВЗЯТИ В РОБОТУ'}
             </button>
           </div>
-        </article>`;
+        </div>`;
     }).join('');
   }
 
@@ -278,7 +299,7 @@
         pcState.sources = Array.isArray(json.sources) ? json.sources : [];
         pcState.updatedAt = json.updatedAt || new Date().toISOString();
         pcState.loaded = true;
-        if (force) pcToast(`Оновлено: знайдено ${pcState.items.length} реальних вакансій`);
+        if (force) pcToast(`Оновлено: знайдено ${pcState.items.length} вакансій`);
       } else {
         pcToast(json?.error || 'Не вдалося завантажити вакансії');
       }
@@ -292,7 +313,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // MODE 2: CLIENT STORE FINDER (TABLES)
+  // MODE 2: МАГАЗИНИ (1-в-1 клон Скрапінгу + контакти куди написати)
   // -------------------------------------------------------------------------
   function renderPcClientJobs() {
     const container = document.getElementById('pcScrapeJobsList');
@@ -302,18 +323,16 @@
     if (pcState.scraping) {
       container.innerHTML = `
         <div class="scrape-job" style="padding:18px;text-align:center;">
-          <div style="font-weight:800;margin-bottom:6px;">🔍 Шукаю реальні магазини та витягую контакти...</div>
-          <div style="font-size:0.8rem;color:var(--muted);">Парсимо телефони, Viber, Telegram, Email та платформи. Зачекайте 5–10 сек.</div>
+          <div style="font-weight:800;margin-bottom:6px;">Шукаю реальні магазини та витягую контакти...</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Збираємо телефони, Viber, Telegram, Email та Instagram. Зачекайте 5–10 сек.</div>
         </div>` + container.innerHTML;
       return;
     }
 
     if (!pcState.jobs.length) {
       container.innerHTML = `
-        <div class="empty-state" style="text-align:center;padding:30px 16px;color:var(--muted);">
-          <div style="font-size:1.6rem;margin-bottom:8px;">🏪</div>
-          <div style="font-weight:700;color:var(--text);margin-bottom:6px;">Поки немає збережених таблиць клієнтів</div>
-          <div style="font-size:0.82rem;">Натисніть кнопку вище, оберіть нішу (наприклад, «автотовари» на Prom.ua або Shopify) — система збере таблицю магазинів із живими контактами!</div>
+        <div class="scrape-empty">
+          Поки немає збережених пошуків. Натисніть «Prom.ua / Укр.» або «Опт / Захід» вище, щоб зібрати таблицю магазинів із контактами (телефон, Telegram, Viber, Email).
         </div>`;
       return;
     }
@@ -343,8 +362,8 @@
                   <tr>
                     <th>#</th>
                     <th>МАГАЗИН</th>
-                    <th>КОНТАКТИ (ПИСАТИ / ДЗВОНИТИ)</th>
-                    <th>ПЛАТФОРМА & ПРИЧИНА</th>
+                    <th>КОНТАКТИ (КУДИ НАПИСАТИ)</th>
+                    <th>ПЛАТФОРМА</th>
                     <th>РЕГІОН</th>
                     <th>ДІЇ</th>
                   </tr>
@@ -368,7 +387,7 @@
                     }
                     if (st.instagram) {
                       const igH = st.instagram.replace(/^@/, '');
-                      contactBtns.push(`<a class="pc-contact-pill" href="https://instagram.com/${pcEsc(igH)}" target="_blank" rel="noopener">IG</a>`);
+                      contactBtns.push(`<a class="pc-contact-pill" href="https://instagram.com/${pcEsc(igH)}" target="_blank" rel="noopener">IG ${pcEsc(st.instagram)}</a>`);
                     }
                     if (!contactBtns.length && st.website) {
                       contactBtns.push(`<a class="pc-contact-pill" href="${pcSafeUrl(st.website)}" target="_blank" rel="noopener">Сайт ↗</a>`);
@@ -382,10 +401,7 @@
                           ${st.productHint ? `<div style="font-size:0.7rem;color:var(--muted);">${pcEsc(st.productHint)}</div>` : ''}
                         </td>
                         <td><div class="pc-contact-pills">${contactBtns.join('')}</div></td>
-                        <td>
-                          <div style="font-weight:700;font-size:0.74rem;color:#0066FF;">${pcEsc(st.platform)}</div>
-                          <div style="font-size:0.72rem;color:var(--muted);max-width:210px;">${pcEsc(st.pain)}</div>
-                        </td>
+                        <td style="font-weight:700;font-size:0.74rem;color:var(--accent);">${pcEsc(st.platform)}</td>
                         <td style="font-size:0.75rem;">${pcEsc(st.region || '—')}</td>
                         <td>
                           <div style="display:flex;gap:5px;flex-wrap:nowrap;">
@@ -411,7 +427,7 @@
 
         bodyHtml = `
           <div class="scrape-job-body">
-            ${catsHtml || '<div style="padding:12px;color:var(--muted);font-size:0.82rem;">Не знайдено контактів</div>'}
+            ${catsHtml || '<div style="padding:12px;color:var(--muted);font-size:0.82rem;">Контакти не знайдено</div>'}
             <div class="scrape-job-actions" style="display:flex;gap:8px;padding:10px 12px;flex-wrap:wrap;">
               <button type="button" class="btn btn--out" data-pc-job-act="csv" data-job-id="${pcEsc(job.id)}" style="font-size:0.75rem;padding:8px 12px;">Експорт CSV</button>
               <button type="button" class="btn btn--out" data-pc-job-act="delete" data-job-id="${pcEsc(job.id)}" style="font-size:0.75rem;padding:8px 12px;color:#EF4444;border-color:rgba(239,68,68,0.35);">Видалити</button>
@@ -477,7 +493,7 @@
         });
         savePcJobsLocal();
         pcHaptic('success');
-        pcToast(`Готово! Знайдено ${job.total} магазинів із контактами`);
+        pcToast(`Знайдено ${job.total} магазинів із контактами`);
       } else {
         pcToast(json?.error || 'Помилка пошуку клієнтів');
       }
@@ -517,7 +533,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // AI OFFER MODAL + CRM INTEGRATION
+  // DETAIL / AI OFFER MODAL + CRM INTEGRATION
   // -------------------------------------------------------------------------
   function addPcItemToCrm(item, isClientStore) {
     if (!item || !window.state?.crm) return;
@@ -571,18 +587,17 @@
     const ta = document.getElementById('pcOfferTextarea');
     const contactsRow = document.getElementById('pcOfferContactsRow');
 
-    if (titleEl) titleEl.textContent = isClientStore ? `AI-лист: ${item.name}` : `AI-відгук (${item.initialRating || 80}/100)`;
+    if (titleEl) titleEl.textContent = isClientStore ? `AI-лист: ${item.name}` : `Вакансія (${item.initialRating || 80}/100)`;
     if (scoreBox) {
       if (!isClientStore) {
         scoreBox.style.display = 'block';
-        scoreBox.innerHTML = `<strong>AI-оцінка: ${item.initialRating || 80}/100</strong> · ${pcEsc(item.budgetLabel || 'Договірний')} · ${pcEsc(item.jobTypeLabel || '')}<br><span style="color:var(--muted);">Позиціонування: від імені студії DenisWeb Studio + 5 безкоштовних тестових карток.</span>`;
+        scoreBox.innerHTML = `<strong>${pcEsc(item.title)}</strong><br><span style="color:var(--muted);">${pcEsc(item.budgetLabel || 'Договірний')} · ${pcEsc(item.sourceName || '')} · ${pcEsc(item.jobTypeLabel || '')}</span>`;
       } else {
         scoreBox.style.display = 'block';
         scoreBox.innerHTML = `<strong>${pcEsc(item.platform)}</strong> · ${pcEsc(item.region || '')}<br><span style="color:var(--muted);">${pcEsc(item.pain || '')}</span>`;
       }
     }
 
-    // Direct contact quick buttons
     if (contactsRow) {
       const btns = [];
       const tg = isClientStore ? item.telegram : item.contacts?.telegram;
@@ -592,9 +607,9 @@
       const url = isClientStore ? item.website : item.url;
 
       if (tg) btns.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="https://t.me/${pcEsc(tg.replace(/^@/, ''))}" target="_blank" rel="noopener">Написати в TG (${pcEsc(tg)})</a>`);
-      if (viber) btns.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?phone=${pcEsc(viber.replace(/[^\d]/g, ''))}" target="_blank" rel="noopener">Написати у Viber</a>`);
-      if (phone) btns.push(`<a class="pc-contact-pill pc-contact-pill--tel" href="tel:${pcEsc(phone)}">Подзвонити ${pcEsc(phone)}</a>`);
-      if (email) btns.push(`<a class="pc-contact-pill pc-contact-pill--mail" href="mailto:${pcEsc(email)}">Email: ${pcEsc(email)}</a>`);
+      if (viber) btns.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?phone=${pcEsc(viber.replace(/[^\d]/g, ''))}" target="_blank" rel="noopener">Viber</a>`);
+      if (phone) btns.push(`<a class="pc-contact-pill pc-contact-pill--tel" href="tel:${pcEsc(phone)}">${pcEsc(phone)}</a>`);
+      if (email) btns.push(`<a class="pc-contact-pill pc-contact-pill--mail" href="mailto:${pcEsc(email)}">${pcEsc(email)}</a>`);
       if (url) btns.push(`<a class="pc-contact-pill" href="${pcSafeUrl(url)}" target="_blank" rel="noopener">Відкрити джерело ↗</a>`);
       contactsRow.innerHTML = btns.join('');
     }
@@ -641,63 +656,86 @@
   function initProductCardsModule() {
     loadPcJobsLocal();
 
-    // Mode switcher
+    // Slim mode switcher (Вакансії | Магазини)
     document.getElementById('pcModeToggle')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('.nfc-mode-oval-btn');
+      const btn = e.target.closest('.pc-mode-btn');
       if (!btn) return;
       setPcMode(btn.dataset.pcMode);
     });
 
-    // Refresh button
-    document.getElementById('pcRefreshJobsBtn')?.addEventListener('click', () => {
-      if (pcState.mode === 'vacancies') fetchPcJobs(true);
-      else if (typeof openModal === 'function') openModal('modalPcScrape');
+    // Open Platforms / Filters modals
+    document.getElementById('pcOpenPlatformsBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      if (typeof openModal === 'function') openModal('modalPcPlatforms');
+    });
+    document.getElementById('pcOpenFiltersBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      if (typeof openModal === 'function') openModal('modalPcFilters');
     });
 
-    // Quick filters (market, type, sort)
-    document.getElementById('pcQuickFilters')?.addEventListener('click', (e) => {
-      const mBtn = e.target.closest('[data-pc-market]');
-      if (mBtn) {
-        pcState.market = mBtn.dataset.pcMarket;
-        document.querySelectorAll('[data-pc-market]').forEach(b => b.classList.toggle('active', b === mBtn));
-        pcHaptic('light');
-        renderPcVacancies();
-        return;
-      }
-      const tBtn = e.target.closest('[data-pc-type]');
-      if (tBtn) {
-        const val = tBtn.dataset.pcType;
-        pcState.jobType = pcState.jobType === val ? 'all' : val;
-        document.querySelectorAll('[data-pc-type]').forEach(b => b.classList.toggle('active', b.dataset.pcType === pcState.jobType));
-        pcHaptic('light');
-        renderPcVacancies();
-        return;
-      }
-      if (e.target.closest('#pcSortBtn')) {
-        const order = ['ai', 'budget_desc', 'budget_asc', 'newest'];
-        const labels = { ai: 'Сорт: AI ↓', budget_desc: 'Оплата ↓', budget_asc: 'Оплата ↑', newest: 'Нові ↓' };
-        const nextIdx = (order.indexOf(pcState.sortBy) + 1) % order.length;
-        pcState.sortBy = order[nextIdx];
-        document.getElementById('pcSortBtn').textContent = labels[pcState.sortBy];
-        pcHaptic('light');
-        renderPcVacancies();
-      }
-    });
-
-    // Platform filter pills
-    document.getElementById('pcPlatformPills')?.addEventListener('click', (e) => {
+    // Platforms modal selection
+    document.getElementById('pcPlatformModalList')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pc-plat]');
       if (!btn) return;
-      pcState.platform = btn.dataset.pcPlat;
-      document.querySelectorAll('#pcPlatformPills [data-pc-plat]').forEach(b => b.classList.toggle('active', b === btn));
+      pcState.platform = btn.dataset.pcPlat || 'all';
+      document.querySelectorAll('#pcPlatformModalList [data-pc-plat]').forEach(b => b.classList.toggle('active', b === btn));
       pcHaptic('light');
+      if (typeof closeModal === 'function') closeModal('modalPcPlatforms');
       renderPcVacancies();
     });
 
-    // Search & expand all
-    document.getElementById('pcSearchInput')?.addEventListener('input', (e) => {
-      pcState.search = e.target.value || '';
+    // Filters modal segments
+    document.getElementById('pcFilterMarketSeg')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pc-market]');
+      if (!b) return;
+      pcState.market = b.dataset.pcMarket;
+      document.querySelectorAll('#pcFilterMarketSeg [data-pc-market]').forEach(x => x.classList.toggle('active', x === b));
+    });
+    document.getElementById('pcFilterTypeSeg')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pc-type]');
+      if (!b) return;
+      pcState.jobType = b.dataset.pcType;
+      document.querySelectorAll('#pcFilterTypeSeg [data-pc-type]').forEach(x => x.classList.toggle('active', x === b));
+    });
+    document.getElementById('pcFilterSortSeg')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pc-sort]');
+      if (!b) return;
+      pcState.sortBy = b.dataset.pcSort;
+      document.querySelectorAll('#pcFilterSortSeg [data-pc-sort]').forEach(x => x.classList.toggle('active', x === b));
+    });
+    document.getElementById('pcApplyFiltersBtn')?.addEventListener('click', () => {
+      if (typeof closeModal === 'function') closeModal('modalPcFilters');
       renderPcVacancies();
+    });
+    document.getElementById('pcResetFiltersBtn')?.addEventListener('click', () => {
+      pcState.market = 'all';
+      pcState.jobType = 'all';
+      pcState.sortBy = 'ai';
+      pcState.platform = 'all';
+      document.querySelectorAll('#pcFilterMarketSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.pcMarket === 'all'));
+      document.querySelectorAll('#pcFilterTypeSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.pcType === 'all'));
+      document.querySelectorAll('#pcFilterSortSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.pcSort === 'ai'));
+      document.querySelectorAll('#pcPlatformModalList .pc-modal-pill').forEach(b => b.classList.toggle('active', b.dataset.pcPlat === 'all'));
+      if (typeof closeModal === 'function') closeModal('modalPcFilters');
+      renderPcVacancies();
+    });
+
+    // Clear individual active filter chips
+    document.getElementById('pcActiveFiltersContainer')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pc-clear]');
+      if (!btn) return;
+      const key = btn.dataset.pcClear;
+      if (key === 'platform') pcState.platform = 'all';
+      else if (key === 'market') pcState.market = 'all';
+      else if (key === 'jobType') pcState.jobType = 'all';
+      else if (key === 'sortBy') pcState.sortBy = 'ai';
+      renderPcVacancies();
+    });
+
+    // Refresh & Expand buttons
+    document.getElementById('pcRefreshJobsBtn')?.addEventListener('click', () => {
+      pcHaptic('medium');
+      fetchPcJobs(true);
     });
     document.getElementById('pcToggleExpandBtn')?.addEventListener('click', () => {
       pcState.expandedAll = !pcState.expandedAll;
@@ -705,11 +743,15 @@
       renderPcVacancies();
     });
 
-    // Status panel toggle
-    document.getElementById('pcStatusToggleBtn')?.addEventListener('click', () => {
-      const grid = document.getElementById('pcStatusGrid');
-      if (!grid) return;
-      grid.style.display = grid.style.display === 'none' ? 'grid' : 'none';
+    // Search bar
+    document.getElementById('pcSearchInput')?.addEventListener('input', (e) => {
+      pcState.search = e.target.value || '';
+      renderPcVacancies();
+    });
+    document.getElementById('pcSearchBtn')?.addEventListener('click', () => {
+      pcState.search = document.getElementById('pcSearchInput')?.value || '';
+      pcHaptic('light');
+      renderPcVacancies();
     });
 
     // Vacancy cards actions
@@ -719,9 +761,12 @@
       const item = pcState.items.find(x => x.id === btn.dataset.pcId);
       if (!item) return;
       const act = btn.dataset.pcAct;
-      if (act === 'ai-offer') openPcOfferModal(item, false);
-      else if (act === 'take-crm') addPcItemToCrm(item, false);
-      else if (act === 'open-url') pcOpenUrl(item.url);
+      if (act === 'ai-offer') {
+        openPcOfferModal(item, false);
+      } else if (act === 'toggle-text') {
+        if (btn.textContent.length < item.text.length) btn.textContent = item.text;
+        else btn.textContent = firstSentence(item.text);
+      }
     });
 
     // Mode 2 launch buttons
@@ -739,7 +784,7 @@
       });
     });
 
-    // Modal: source selector, presets, limit, submit
+    // Scrape modal controls
     document.getElementById('pcScrapeSourceSeg')?.addEventListener('click', (e) => {
       const b = e.target.closest('.pc-src-btn');
       if (!b) return;
@@ -822,6 +867,6 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initProductCardsModule);
   } else {
-    initProductCardsModule();
+    setTimeout(initProductCardsModule, 60);
   }
 })();
