@@ -1521,6 +1521,102 @@
       "subscribers": 4131,
       "lastPostDate": "2026-ACTIVE",
       "verifiedWorldwide": true
+    },
+    {
+      "username": "@rozetka_chat",
+      "title": "Маркетплейси України Чат (Rozetka/Prom/OLX)",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 187,
+      "active": true
+    },
+    {
+      "username": "@EtsyBizChat",
+      "title": "Etsy Business Chat (UA)",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 7332,
+      "active": true
+    },
+    {
+      "username": "@EtsyBiznes",
+      "title": "Etsy Молодий Бізнес Чат (Etsy/Shopify)",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 6781,
+      "active": true
+    },
+    {
+      "username": "@etsy_sellers",
+      "title": "Etsy community for sellers",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 295,
+      "active": true
+    },
+    {
+      "username": "@shopify_chat",
+      "title": "SHOPIFY | E-commerce Чат",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 4104,
+      "active": true
+    },
+    {
+      "username": "@SellerBoard",
+      "title": "Объявления: Amazon, eBay, Shopify, Etsy",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 4306,
+      "active": true
+    },
+    {
+      "username": "@amzca",
+      "title": "Amazon eBay Seller Chat",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 3304,
+      "active": true
+    },
+    {
+      "username": "@amazonPartneri",
+      "title": "Amazon партнёры",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 5995,
+      "active": true
+    },
+    {
+      "username": "@Prof_Amazon8",
+      "title": "E-COMMERCE AMAZON (FBA/Wholesale)",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 1801,
+      "active": true
+    },
+    {
+      "username": "@Amazonminers",
+      "title": "Amazon Community",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 1350,
+      "active": true
+    },
+    {
+      "username": "@amzstep",
+      "title": "Amazon: PL, OA, DROP, MERCH",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 173,
+      "active": true
+    },
+    {
+      "username": "@opencart_chat",
+      "title": "OpenCart Чат",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 37,
+      "active": true
     }
   ],
   "channels": [
@@ -2401,6 +2497,22 @@
       "subscribers": 39681,
       "lastPostDate": "2026-ACTIVE",
       "verifiedWorldwide": true
+    },
+    {
+      "username": "@EtsyBiz",
+      "title": "Etsy Business / Бізнес і продажі на Етсі",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 8815,
+      "active": true
+    },
+    {
+      "username": "@MolodyiBiznesEtsy",
+      "title": "Молодий Бізнес | Etsy, Shopify | Експорт",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 2319,
+      "active": true
     }
   ]
 }
