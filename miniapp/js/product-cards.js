@@ -743,15 +743,26 @@
       renderPcVacancies();
     });
 
-    // Search bar
-    document.getElementById('pcSearchInput')?.addEventListener('input', (e) => {
+    // Search bar (live filter + Enter key + ПОШУК button)
+    const searchInp = document.getElementById('pcSearchInput');
+    searchInp?.addEventListener('input', (e) => {
       pcState.search = e.target.value || '';
       renderPcVacancies();
     });
+    searchInp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        pcState.search = searchInp.value || '';
+        pcHaptic('light');
+        if (!pcState.loaded) fetchPcJobs(true);
+        else renderPcVacancies();
+      }
+    });
     document.getElementById('pcSearchBtn')?.addEventListener('click', () => {
-      pcState.search = document.getElementById('pcSearchInput')?.value || '';
+      pcState.search = searchInp?.value || '';
       pcHaptic('light');
-      renderPcVacancies();
+      if (!pcState.loaded) fetchPcJobs(true);
+      else renderPcVacancies();
     });
 
     // Vacancy cards actions
