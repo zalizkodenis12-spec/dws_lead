@@ -458,7 +458,7 @@ async function fetchDjinniJobs() {
   return { stat, items };
 }
 
-// 4. Telegram Public Channels & Chats (33 verified live UA online-work, freelance & e-commerce channels)
+// 4. Telegram Public Channels & Chats (44 verified live UA online-work, freelance & e-commerce channels)
 const TG_PRODUCT_CARD_CHANNELS = [
   'workplaceinukraine', 'aplaywork', 'jecontact', 'adgoodashell', 'top_vacansii',
   'work_in_ukraine_golovne', 'jobzy', 'freelance_projects', 'remote_jobs_ua',
@@ -467,7 +467,10 @@ const TG_PRODUCT_CARD_CHANNELS = [
   'robota_v_interneti_ua', 'bazuwork', 'cresume', 'digital_hr',
   'freelancetaverna', 'workua_remote', 'dou_remote', 'seo_jobs',
   'jobs_in_european_countries', 'nofluffjobsukraine', 'smm_work_ua',
-  'copywriting_ua', 'freelance_ukraine', 'robota_ua_online'
+  'copywriting_ua', 'freelance_ukraine', 'robota_ua_online',
+  'EtsyBiz', 'MolodyiBiznesEtsy', 'salemore', 'sprava_prom', 'tovarkabezvodu',
+  'YADR0_official', 'Ecommerce911tw', 'EcommerceUpgrade', 'k2promocompany',
+  'retailers_ua', 'ishukach', 'handmade_hub_UA'
 ];
 
 async function fetchTelegramProductCardJobs() {

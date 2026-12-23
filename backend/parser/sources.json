@@ -1617,6 +1617,110 @@
       "type": "chat",
       "subscribers": 37,
       "active": true
+    },
+    {
+      "username": "@Ye_torgivlya",
+      "title": "ТОРГІВЛЯ МАРКЕТПЛЕЙС UA",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 87149,
+      "active": true
+    },
+    {
+      "username": "@poisk_postavshikov_ua",
+      "title": "ПОШУК ПОСТАЧАЛЬНИКІВ UA",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 142233,
+      "active": true
+    },
+    {
+      "username": "@dropshiping_ukr",
+      "title": "ДРОПШИППИНГ | ТОВАРКА УКРАЇНА",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 184929,
+      "active": true
+    },
+    {
+      "username": "@dropshiping_uk",
+      "title": "ДРОПШИПІНГ УКРАЇНА",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 171329,
+      "active": true
+    },
+    {
+      "username": "@tovarka21",
+      "title": "Товарка куплю-продам Украина",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 20837,
+      "active": true
+    },
+    {
+      "username": "@tovarniy_chat",
+      "title": "Товарный чат | Украина",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 13468,
+      "active": true
+    },
+    {
+      "username": "@tovarka_drop",
+      "title": "ПОСТАЧАЛЬНИКИ УКРАЇНИ ТОВАРКА",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 10064,
+      "active": true
+    },
+    {
+      "username": "@tovarkapoisk",
+      "title": "Дропшиппинг Украина | Товарные Бизнесмены",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 8175,
+      "active": true
+    },
+    {
+      "username": "@poiskdrop1",
+      "title": "Поиск товара Дроп UA",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 7655,
+      "active": true
+    },
+    {
+      "username": "@opt_drop_tovarka",
+      "title": "БАРАХОЛКА ОПТ/ДРОП (Товарка чат)",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 7359,
+      "active": true
+    },
+    {
+      "username": "@marketplace_chat_p",
+      "title": "Маркетплейсы Поставщики",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 5285,
+      "active": true
+    },
+    {
+      "username": "@marketplace_algoritm",
+      "title": "#1 Маркетплейсы",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 4064,
+      "active": true
+    },
+    {
+      "username": "@tovarka_kyiv",
+      "title": "АРБИТРАЖНИКИ КИЕВА",
+      "category": "ecommerce",
+      "type": "chat",
+      "subscribers": 6541,
+      "active": true
     }
   ],
   "channels": [
@@ -2512,6 +2616,86 @@
       "category": "ecommerce",
       "type": "channel",
       "subscribers": 2319,
+      "active": true
+    },
+    {
+      "username": "@salemore",
+      "title": "Хорошоп | Усе про розвиток інтернет-магазинів",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 1271,
+      "active": true
+    },
+    {
+      "username": "@sprava_prom",
+      "title": "Справа на Промі",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 3804,
+      "active": true
+    },
+    {
+      "username": "@tovarkabezvodu",
+      "title": "Товарний бізнес - Rozetka Etsy Allegro Shopify Amazon Prom OLX",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 3015,
+      "active": true
+    },
+    {
+      "username": "@YADR0_official",
+      "title": "Назар Про Shopify",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 3018,
+      "active": true
+    },
+    {
+      "username": "@Ecommerce911tw",
+      "title": "eCommerce 911",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 2255,
+      "active": true
+    },
+    {
+      "username": "@EcommerceUpgrade",
+      "title": "Mykola Servetnyk | e-Commerce",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 1472,
+      "active": true
+    },
+    {
+      "username": "@k2promocompany",
+      "title": "Новини українського e-commerce від К2",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 1877,
+      "active": true
+    },
+    {
+      "username": "@retailers_ua",
+      "title": "Retailers.ua",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 2110,
+      "active": true
+    },
+    {
+      "username": "@ishukach",
+      "title": "Шукач маркетплейсів",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 1037,
+      "active": true
+    },
+    {
+      "username": "@handmade_hub_UA",
+      "title": "Handmade e-Commerce",
+      "category": "ecommerce",
+      "type": "channel",
+      "subscribers": 3220,
       "active": true
     }
   ]
