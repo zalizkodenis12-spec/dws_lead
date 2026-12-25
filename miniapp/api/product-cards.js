@@ -108,22 +108,43 @@ const PLATFORM_RULES = [
   { id: 'etsy', label: 'Etsy', rx: /\b(?:etsy|етсі|этси)\b/i }
 ];
 
-const UA_RELEVANT_RX = /(?:картк\w*\s+товар|карточ\w*\s+товар|веден\w*\s+карто?к|веденн\w*\s+карто?к|наповнен\w*\s+(?:сайт|магазин|каталог|товар|інтернет[\s-]*магазин)|наполнен\w*\s+(?:сайт|магазин|каталог|товар|интернет[\s-]*магазин)|додаван\w*\s+товар|добавлен\w*\s+товар|добавлять\s+товар|додавати\s+товар|заливк\w*\s+товар|заливать\s+товар|заповнен\w*\s+товар|заполнен\w*\s+товар|імпорт\s+товар|импорт\s+товар|вигрузк\w*\s+товар|выгрузк\w*\s+товар|оновлен\w*\s+цін|обновлен\w*\s+цен|товарн\w*\s+позиц|публікац\w*\s+оголошен|публикац\w*\s+объявлен|розміщен\w*\s+оголошен|размещен\w*\s+объявлен|менеджер\s+маркетплейс|менеджер\s+(?:rozetka|prom\.ua|хорошоп|olx|etsy|amazon|ebay)|(?:прайс[\s-]*лист|yml[\s/]*xml|csv).*(?:товар|каталог|rozetka|prom|хорошоп|opencart))/i;
+const UA_RELEVANT_RX = /(?:картк\w*\s+товар|карточ\w*\s+товар|веден\w*\s+карто?к|веденн\w*\s+карто?к|наповнен\w*\s+(?:сайт|магазин|каталог|товар|інтернет[\s-]*магазин|карто?к)|наполнен\w*\s+(?:сайт|магазин|каталог|товар|интернет[\s-]*магазин|карто?к)|додаван\w*\s+товар|добавлен\w*\s+товар|добавлять\s+товар|додавати\s+товар|заливк\w*\s+товар|заливать\s+товар|заповнен\w*\s+(?:товар|карто?к|каталог|сайт)|заполнен\w*\s+(?:товар|карто?к|каталог|сайт)|імпорт\s+товар|импорт\s+товар|вигрузк\w*\s+товар|выгрузк\w*\s+товар|оновлен\w*\s+(?:цін|каталог|асортимент|залишк)|обновлен\w*\s+(?:цен|каталог|ассортимент|остатк)|товарн\w*\s+позиц|публікац\w*\s+оголошен|публикац\w*\s+объявлен|розміщен\w*\s+оголошен|размещен\w*\s+объявлен|менеджер\s+(?:по\s+)?маркетплейс|менеджер\s+(?:rozetka|розетк|prom\.ua|пром|хорошоп|olx|etsy|amazon|ebay)|робот\w*\s+з\s+маркетплейс|работ\w*\s+с\s+маркетплейс|адміністратор\s+інтернет[\s-]*магазин|администратор\s+интернет[\s-]*магазин|(?:прайс[\s-]*лист|yml[\s/]*xml|csv|фід\w*|фид\w*).*(?:товар|каталог|rozetka|prom|хорошоп|opencart|shopify)|опис\w*\s+товар\w*|описани\w*\s+товар\w*)/i;
 
-const UA_CONTENT_ECOMM_RX = /контент[\s-]*менеджер/i;
-const UA_ECOMM_CONTEXT_RX = /(?:товар|картк|карточ|каталог|прайс|yml|xml|csv|rozetka|розетк|prom\.ua|пром|хорошоп|horoshop|opencart|shopify|woocommerce|olx|олх|amazon|ebay|etsy|інтернет[\s-]*магазин|интернет[\s-]*магазин|маркетплейс|оголошен|объявлен|позиц)/i;
+const UA_CONTENT_ECOMM_RX = /(?:контент[\s-]*менеджер|content\s*manager|категорійн\w*\s+менеджер|категорийн\w*\s+менеджер|e[\s-]*commerce\s+(?:manager|specialist|менеджер|спеціаліст))/i;
+const UA_ECOMM_CONTEXT_RX = /(?:товар|картк|карточ|каталог|прайс|yml|xml|csv|rozetka|розетк|prom\.ua|пром|хорошоп|horoshop|opencart|shopify|woocommerce|olx|олх|amazon|ebay|etsy|інтернет[\s-]*магазин|интернет[\s-]*магазин|маркетплейс|оголошен|объявлен|позиц|асортимент|ассортимент|адмінк|админк|характеристик|сайт|cms|бітрікс|wordpress|prestashop)/i;
 
-const GLOBAL_RELEVANT_RX = /(?:product\s+(?:listing|upload|uploading|data\s+entry|catalog\s+(?:entry|upload|management|specialist|coordinator))|bulk\s+product\s+upload|csv\s+(?:product|catalog)\s+(?:import|upload)|shopify\s+(?:product|catalog|listing)|woocommerce\s+(?:product|catalog|listing)|amazon\s+(?:listing|catalog|flat\s*file)|ebay\s+listing|etsy\s+listing|ecommerce\s+(?:product|catalog|listing)\s+(?:specialist|assistant|coordinator|data\s+entry)|catalog\s+(?:specialist|coordinator|data\s+entry))/i;
+const GLOBAL_RELEVANT_RX = /(?:product\s+(?:listing|upload|uploading|data\s+entry|catalog|catalogue|content|merchandis\w*)|bulk\s+product\s+upload|csv\s+(?:product|catalog)\s+(?:import|upload)|shopify\s+(?:product|catalog|listing|store\s+manager|merchandis\w*|content|specialist|assistant)|woocommerce\s+(?:product|catalog|listing|store|content)|amazon\s+(?:listing|catalog|flat\s*file|account\s+manager|specialist|brand\s+manager|marketplace)|ebay\s+(?:listing|store|marketplace)|etsy\s+(?:listing|store|shop\s+manager)|ecommerce\s+(?:product|catalog|listing|content|merchandis\w*|operations|store)\s*(?:specialist|assistant|coordinator|manager|data\s+entry)?|e-commerce\s+(?:content|catalog|listing|merchandis\w*|marketplace|specialist|manager|coordinator)|catalog\s+(?:specialist|coordinator|manager|data\s+entry|associate)|marketplace\s+(?:manager|specialist|coordinator|operations|listing))/i;
 
-const ANTI_NOISE_RX = /(?:(?:senior|middle|junior|lead|part[\s-]*time|full[\s-]*time)?\s*(?:software|backend|frontend|full[\s-]*stack|web|devops|data|ml|ai|platform|security|cloud|staff|principal|qa|mobile|systems|shopify|wordpress|woocommerce|php|python|node|react|vue|angular|java|dotnet|\.net|golang|rust|c\+\+|ios|android|blockchain|solidity)\s+(?:engineer|developer|programmer|architect|розробник|програміст)|(?:senior|middle|junior|lead)?\s*(?:meta\s+ads|google\s+ads|ppc|seo|smm|media\s*buy\w*|traffic|sales|product\s+operations|product\s+marketing|business\s+develop|office\s+assistant)\s*(?:specialist|manager|buyer)?|staff\s+engineer|principal\s+engineer|senior\s+product\s+manager|руководител\w+\s+отдел|створення\s+(?:сайт|мобільного\s+застосунк)|сделать\s+сайт\s+интернет|розробк\w+\s+(?:сайт|застосунк)|разработать\s+(?:веб|сайт)|бекенд\s+для|подборка\s+заказов\s+в\s+категории\s+разработка|стажировка\s+ozon|wildberries|ozon\b|авито|москва|спб|питер|мтс\s+запуск|управлени\w+\s+репутац|for\s+hire|\[for\s*hire\]|шукаю\s+роботу|ищу\s+работу|меня\s+зовут|мене\s+звати|резюме\b|tiktok|reels|youtube\s+shorts|відеомонтаж|видеомонтаж)/i;
+const TITLE_NOISE_RX = /(?:(?:senior|middle|junior|lead|staff|principal|head\s+of)?\s*(?:software|backend|frontend|full[\s-]*stack|web|devops|data|ml|ai|platform|security|cloud|qa|mobile|systems|php|python|node|react|vue|angular|java|dotnet|\.net|golang|rust|c\+\+|ios|android|blockchain|solidity|wordpress|shopify|woocommerce)\s+(?:engineer|developer|programmer|architect|розробник|програміст)|(?:senior|middle|junior|lead|staff|principal)?\s*(?:engineering\s+manager|product\s+manager|product\s+marketing|affiliate\s+marketing|growth\s+marketing|performance\s+marketing|sales\s+manager|meta\s+ads|google\s+ads|ppc|media\s*buy\w*|traffic\s+manager|таргетолог|graphic\s+designer|відеомонтаж|видеомонтаж|video\s+editor|ugc\s+creator|reels|tiktok\s+smm|smm[\s-]*менеджер|smm[\s-]*спеціаліст|smm[\s-]*фахівець|менеджер\s+чат|чат[\s-]*менеджер|аккаунт[\s-]*менеджер|акаунт[\s-]*менеджер|лідогенератор|фандрейзинг|бухгалтер|юрист|водій|охоронець|масажист|рекрутер|recruiter|hr\s+manager|sales\s+representative|account\s+executive|business\s+development|compliance\s+manager|events\s+manager|customer\s+service|support\s+agent)|#frontend\b|#backend\b|доработка\s+сайта|bootcamp|створення\s+(?:сайт|мобільного\s+застосунк)|сделать\s+сайт\s+интернет|розробк\w+\s+(?:сайт|застосунк)|разработать\s+(?:веб|сайт)|бекенд\s+для|подборка\s+заказов\s+в\s+категории\s+разработка)/i;
+
+const TEXT_HARD_BLOCK_RX = /(?:стажировка\s+ozon|wildberries|\bozon\b|авито|яндекс[\s.]*маркет|(?:^|[^а-яіїєґё])москв[ауеиы]|(?:^|[^а-яіїєґё])спб(?=$|[^а-яіїєґё])|санкт[\s-]*петербург|(?:^|[^а-яіїєґё])руб(?:лей|л\.|\.)|for\s+hire|\[for\s*hire\]|шукаю\s+роботу|ищу\s+работу|в\s+пошуках\s+роботи|меня\s+зовут|мене\s+звати|(?:^|[^а-яіїєґё])резюме(?=$|[^а-яіїєґё])|пропоную\s+свої\s+послуги|предлагаю\s+свои\s+услуги|знижка\s+\d+%\s+на\s+.*курс|купуйте\s+курс|вебінар\s+для\s+підприємців)/i;
+
+const TG_VACANCY_INTENT_RX = /(?:шукаємо|шукаю|потрібен|потрібна|потрібні|требуется|ищем|запрошуємо|приглашаем|вакансія|вакансия|зарплата|\bзп\b|оплата|ставка|обов['’ʼ]язки|обязанности|вимоги|требования|умови|условия|відгукнутись|відгукнутися|надсилайте|присылайте|пишіть|пишите|резюме\s+надсилай|в\s+команду|до\s+команди)/i;
 
 function isStrictProductCardJob(title = '', text = '', market = 'ua') {
-  const combined = `${title}\n${text}`;
-  if (ANTI_NOISE_RX.test(combined)) return false;
+  const cleanT = String(title || '');
+  const combined = `${cleanT}\n${text}`;
+  if (TITLE_NOISE_RX.test(cleanT)) return false;
+  if (TEXT_HARD_BLOCK_RX.test(combined)) return false;
   if (market === 'global') return GLOBAL_RELEVANT_RX.test(combined);
   if (UA_RELEVANT_RX.test(combined)) return true;
   if (UA_CONTENT_ECOMM_RX.test(combined) && UA_ECOMM_CONTEXT_RX.test(combined)) return true;
   return GLOBAL_RELEVANT_RX.test(combined);
+}
+
+function buildShortAiSummary({ title, text, platforms, budgetLabel, market, jobType, sourceName }) {
+  const platText = platforms && platforms.length
+    ? platforms.slice(0, 3).map(p => (PLATFORM_RULES.find(r => r.id === p)?.label || p)).join(', ')
+    : (market === 'global' ? 'E-commerce / інтернет-магазин' : 'інтернет-магазин / маркетплейс');
+  const typeWord = jobType === 'oneoff' ? 'Разове замовлення' : 'Постійна / віддалена вакансія';
+  const bPart = budgetLabel && !/договірн|negotiable/i.test(budgetLabel) ? ` · Бюджет: ${budgetLabel}` : '';
+  const hay = `${title} ${text}`.toLowerCase();
+  let task = 'наповнення та ведення карток товарів';
+  if (/(?:парсинг|імпорт|импорт|xml|yml|csv|прайс)/i.test(hay)) task = 'імпорт прайсів та масове завантаження товарів';
+  else if (/(?:оголошен|объявлен|olx|олх)/i.test(hay)) task = 'публікація та ведення оголошень';
+  else if (/(?:маркетплейс|rozetka|розетк|prom\.ua|amazon|etsy|ebay)/i.test(hay)) task = 'робота з картками товарів на маркетплейсі';
+  else if (/(?:опис|seo|характеристик)/i.test(hay)) task = 'оформлення описів, фото та характеристик товарів';
+  return `${typeWord} (${sourceName || 'джерело'}): ${task} для ${platText}${bPart}.`;
 }
 
 function detectPlatforms(text = '') {
@@ -136,17 +157,17 @@ function detectPlatforms(text = '') {
 
 function extractBudget(text = '', defaultMarket = 'ua') {
   const s = String(text || '');
-  const uahRange = s.match(/(\d[\d\s]{1,7})\s*[-–—]\s*(\d[\d\s]{1,7})\s*(?:грн|uah|₴)/i);
+  const uahRange = s.match(/(\d[\d\s'ʼ’]{1,8})\s*(?:грн|uah|₴)?\s*[-–—]\s*(\d[\d\s'ʼ’]{1,8})\s*(?:грн|uah|₴)/i);
   if (uahRange) {
-    const a = parseInt(uahRange[1].replace(/\s+/g, ''), 10);
-    const b = parseInt(uahRange[2].replace(/\s+/g, ''), 10);
+    const a = parseInt(uahRange[1].replace(/[\s'ʼ’]+/g, ''), 10);
+    const b = parseInt(uahRange[2].replace(/[\s'ʼ’]+/g, ''), 10);
     if (b >= 100 && b <= 500000) {
       return { budgetUah: b, budgetUsd: Math.round(b / USD_TO_UAH), budgetLabel: `${a.toLocaleString('uk-UA')}–${b.toLocaleString('uk-UA')} ₴` };
     }
   }
-  const uahSingle = s.match(/(\d[\d\s]{1,7})\s*(?:грн|uah|₴)/i);
+  const uahSingle = s.match(/(\d[\d\s'ʼ’]{1,8})\s*(?:грн|uah|₴)/i);
   if (uahSingle) {
-    const v = parseInt(uahSingle[1].replace(/\s+/g, ''), 10);
+    const v = parseInt(uahSingle[1].replace(/[\s'ʼ’]+/g, ''), 10);
     if (v >= 10 && v <= 500000) {
       return { budgetUah: v, budgetUsd: Math.round(v / USD_TO_UAH), budgetLabel: `${v.toLocaleString('uk-UA')} ₴` };
     }
@@ -248,7 +269,7 @@ function buildLeadObject({ idSeed, title, text, company, sourceName, sourceType,
     sourceType,
     url: url || '',
     market,
-    country: market === 'global' ? '🌍 Global' : '🇺🇦 Україна',
+    country: market === 'global' ? 'Захід' : 'Україна',
     jobType,
     jobTypeLabel: jobType === 'oneoff' ? 'Разове замовлення' : 'Постійна / Віддалена',
     platforms,
@@ -256,6 +277,15 @@ function buildLeadObject({ idSeed, title, text, company, sourceName, sourceType,
     budgetUah: budget.budgetUah,
     budgetUsd: budget.budgetUsd,
     budgetLabel: budget.budgetLabel,
+    aiSummary: buildShortAiSummary({
+      title: cleanTitle,
+      text: cleanText,
+      platforms,
+      budgetLabel: budget.budgetLabel,
+      market,
+      jobType,
+      sourceName
+    }),
     contacts,
     createdAt: safeIsoDate(publishedAt),
     category: 'product_cards',
@@ -317,7 +347,7 @@ async function fetchFreelancehuntJobs() {
   return { stat, items };
 }
 
-// 2. Freelance.ua (Direct HTML live scrape across 4 pages)
+// 2. Freelance.ua (Targeted keyword searches + content/e-commerce categories + latest pages)
 async function fetchFreelanceUaJobs() {
   const stat = { id: 'freelance_ua', name: 'Freelance.ua', market: 'ua', status: 'online', count: 0 };
   const items = [];
@@ -326,9 +356,16 @@ async function fetchFreelanceUaJobs() {
       'https://freelance.ua/orders/',
       'https://freelance.ua/orders/?page=2',
       'https://freelance.ua/orders/?page=3',
-      'https://freelance.ua/orders/?page=4',
-      'https://freelance.ua/orders/?page=5',
-      'https://freelance.ua/orders/?page=6'
+      'https://freelance.ua/orders/?categories=kontent-menedzhment',
+      'https://freelance.ua/orders/?categories=napolnenie-sajtov',
+      'https://freelance.ua/orders/?categories=internet-magaziny',
+      'https://freelance.ua/orders/?q=' + encodeURIComponent('товар'),
+      'https://freelance.ua/orders/?q=' + encodeURIComponent('карток'),
+      'https://freelance.ua/orders/?q=' + encodeURIComponent('контент'),
+      'https://freelance.ua/orders/?q=' + encodeURIComponent('интернет-магазин'),
+      'https://freelance.ua/orders/?q=olx',
+      'https://freelance.ua/orders/?q=prom',
+      'https://freelance.ua/orders/?q=rozetka'
     ];
     const seen = new Set();
     const responses = await Promise.allSettled(
@@ -337,15 +374,14 @@ async function fetchFreelanceUaJobs() {
     for (const r of responses) {
       if (r.status !== 'fulfilled' || !r.value.ok) continue;
       const html = await r.value.text();
-      const linkRx = /<a[^>]+href="(https?:\/\/freelance\.ua\/orders\/\d+-[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      const linkRx = /<a[^>]+href="(https?:\/\/freelance\.ua\/orders\/\d+-[^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       while ((m = linkRx.exec(html)) !== null) {
         const url = m[1];
         if (seen.has(url)) continue;
         const title = stripTags(m[2]);
-        if (!title || title.length < 8) continue;
-        const after = stripTags(html.slice(m.index, m.index + 900)).slice(0, 450);
-        const hay = `${title} ${after}`;
+        if (!title || title.length < 8 || /^\d+\s+пропозиц/i.test(title)) continue;
+        const after = stripTags(html.slice(m.index, m.index + 950)).slice(0, 500);
         if (!isStrictProductCardJob(title, after, 'ua')) continue;
         seen.add(url);
         const lead = buildLeadObject({
@@ -370,33 +406,76 @@ async function fetchFreelanceUaJobs() {
   return { stat, items };
 }
 
+// 2a. HappyMonday.ua (Official public JSON job feed)
+async function fetchHappyMondayJobs() {
+  const stat = { id: 'happymonday', name: 'HappyMonday.ua', market: 'ua', status: 'online', count: 0 };
+  const items = [];
+  const seen = new Set();
+  try {
+    const res = await fetch('https://happymonday.ua/jobs-feed.json', {
+      headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' },
+      signal: AbortSignal.timeout(7500)
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => []);
+      const arr = Array.isArray(data) ? data : (data.jobs || data.items || data.data || []);
+      for (const j of arr) {
+        const title = decodeHtml(j.title || '');
+        const desc = stripTags(j.description || '');
+        const url = j.url || j.link || '';
+        if (!url || seen.has(url)) continue;
+        if (!isStrictProductCardJob(title, desc.slice(0, 1200), 'ua')) continue;
+        seen.add(url);
+        const comp = decodeHtml(j.company?.name || j.company || 'Компанія на HappyMonday');
+        const lead = buildLeadObject({
+          idSeed: url,
+          title,
+          text: desc.slice(0, 1100),
+          company: comp,
+          sourceName: 'HappyMonday.ua',
+          sourceType: 'happymonday',
+          url,
+          market: 'ua',
+          publishedAt: j.published_at || j.updated_at
+        });
+        if (lead) items.push(lead);
+      }
+    }
+    stat.count = items.length;
+    stat.status = items.length > 0 ? 'online' : 'empty';
+  } catch (e) {
+    stat.status = 'offline';
+    stat.note = e.message;
+  }
+  return { stat, items };
+}
+
 // 2b. DOU.ua (Official live RSS feeds for content / ecommerce / marketplace / shopify)
 async function fetchDouUaJobs() {
   const stat = { id: 'dou_ua', name: 'DOU.ua', market: 'ua', status: 'online', count: 0 };
   const items = [];
   const seen = new Set();
-  const queries = ['контент', 'rozetka', 'prom', 'ecommerce', 'marketplace'];
+  const queries = ['контент', 'rozetka', 'prom', 'e-commerce', 'маркетплейс', 'shopify', 'amazon', 'etsy'];
   try {
     const resList = await Promise.allSettled(
-      queries.map(q => fetch(`https://jobs.dou.ua/vacancies/feeds/?search=${q}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) }))
+      queries.map(q => fetch(`https://jobs.dou.ua/vacancies/feeds/?search=${encodeURIComponent(q)}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) }))
     );
     for (const r of resList) {
       if (r.status !== 'fulfilled' || !r.value.ok) continue;
       const xml = await r.value.text();
-      const blocks = xml.split('<item>').slice(1, 30);
+      const blocks = xml.split('<item>').slice(1, 35);
       for (const b of blocks) {
         const title = decodeHtml((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
         const desc = stripTags((b.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
         const link = decodeHtml((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '').split('?')[0];
         if (!link || seen.has(link)) continue;
         const pubDate = decodeHtml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
-        const hay = `${title} ${desc.slice(0, 450)}`;
-        if (!isStrictProductCardJob(title, desc.slice(0, 600), 'ua')) continue;
+        if (!isStrictProductCardJob(title, desc.slice(0, 1000), 'ua')) continue;
         seen.add(link);
         const lead = buildLeadObject({
           idSeed: link,
           title,
-          text: desc.slice(0, 900),
+          text: desc.slice(0, 1000),
           company: 'Компанія на DOU.ua',
           sourceName: 'DOU.ua',
           sourceType: 'dou_ua',
@@ -416,29 +495,36 @@ async function fetchDouUaJobs() {
   return { stat, items };
 }
 
-// 3. Djinni (Official live RSS)
+// 3. Djinni (Official live RSS — general + content + ecommerce)
 async function fetchDjinniJobs() {
   const stat = { id: 'djinni', name: 'Djinni', market: 'ua', status: 'online', count: 0 };
   const items = [];
+  const seen = new Set();
+  const feeds = [
+    'https://djinni.co/jobs/rss/',
+    'https://djinni.co/jobs/rss/?keywords=content',
+    'https://djinni.co/jobs/rss/?keywords=ecommerce'
+  ];
   try {
-    const res = await fetch('https://djinni.co/jobs/rss/', {
-      headers: { 'User-Agent': UA },
-      signal: AbortSignal.timeout(7000)
-    });
-    if (res.ok) {
-      const xml = await res.text();
+    const resList = await Promise.allSettled(
+      feeds.map(u => fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(7000) }))
+    );
+    for (const r of resList) {
+      if (r.status !== 'fulfilled' || !r.value.ok) continue;
+      const xml = await r.value.text();
       const blocks = xml.split('<item>').slice(1);
       for (const b of blocks) {
         const title = decodeHtml((b.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
         const desc = stripTags((b.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '');
         const link = decodeHtml((b.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || '');
+        if (!link || seen.has(link)) continue;
         const pubDate = decodeHtml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
-        const hay = `${title} ${desc}`;
         if (!isStrictProductCardJob(title, desc, 'ua')) continue;
+        seen.add(link);
         const lead = buildLeadObject({
           idSeed: link,
           title,
-          text: desc.slice(0, 900),
+          text: desc.slice(0, 1000),
           company: 'Компанія на Djinni',
           sourceName: 'Djinni',
           sourceType: 'djinni',
@@ -458,7 +544,7 @@ async function fetchDjinniJobs() {
   return { stat, items };
 }
 
-// 4. Telegram Public Channels & Chats (44 verified live UA online-work, freelance & e-commerce channels)
+// 4. Telegram Public Channels & Chats (46 verified live UA job & freelance channels; deep history on top 24)
 const TG_PRODUCT_CARD_CHANNELS = [
   'workplaceinukraine', 'aplaywork', 'jecontact', 'adgoodashell', 'top_vacansii',
   'work_in_ukraine_golovne', 'jobzy', 'freelance_projects', 'remote_jobs_ua',
@@ -468,52 +554,79 @@ const TG_PRODUCT_CARD_CHANNELS = [
   'freelancetaverna', 'workua_remote', 'dou_remote', 'seo_jobs',
   'jobs_in_european_countries', 'nofluffjobsukraine', 'smm_work_ua',
   'copywriting_ua', 'freelance_ukraine', 'robota_ua_online',
-  'EtsyBiz', 'MolodyiBiznesEtsy', 'salemore', 'sprava_prom', 'tovarkabezvodu',
-  'YADR0_official', 'Ecommerce911tw', 'EcommerceUpgrade', 'k2promocompany',
-  'retailers_ua', 'ishukach', 'handmade_hub_UA'
+  'EtsyBiz', 'MolodyiBiznesEtsy', 'ishukach', 'handmade_hub_UA',
+  'theyseeku', 'zapwork', 'marketing_jobs', 'digitaltender',
+  'remotejobpositions', 'editcghunter', 'geekjobs', 'viddalena_robota',
+  'robota_online_ua', 'workinua'
 ];
 
+const TG_DEEP_PAGINATE_SET = new Set([
+  'workplaceinukraine', 'aplaywork', 'top_vacansii', 'work_in_ukraine_golovne',
+  'jobzy', 'freelance_projects', 'remote_jobs_ua', 'ua_work',
+  'robota_viddaleno', 'remote_work_ukraine', 'digital_work_ua', 'robota_v_interneti_ua',
+  'bazuwork', 'cresume', 'freelancetaverna', 'workua_remote',
+  'copywriting_ua', 'freelance_ukraine', 'robota_ua_online', 'smm_work_ua',
+  'theyseeku', 'zapwork', 'marketing_jobs', 'digitaltender'
+]);
+
 async function fetchTelegramProductCardJobs() {
-  const stat = { id: 'telegram', name: `Telegram (${TG_PRODUCT_CARD_CHANNELS.length} каналів/чатів)`, market: 'ua', status: 'online', count: 0 };
+  const stat = { id: 'telegram', name: `Telegram (${TG_PRODUCT_CARD_CHANNELS.length} каналів)`, market: 'ua', status: 'online', count: 0 };
   const items = [];
+  const seenPosts = new Set();
   try {
-    const batchResults = await runWithConcurrency(TG_PRODUCT_CARD_CHANNELS, 15, async (handle) => {
-      try {
-        const res = await fetch(`https://t.me/s/${handle}`, {
-          headers: { 'User-Agent': UA },
-          signal: AbortSignal.timeout(4500)
-        });
-        if (!res.ok) return [];
-        const html = await res.text();
-        const msgs = html.split('tgme_widget_message_wrap').slice(1);
-        const found = [];
-        for (const msg of msgs.slice(-25)) {
-          const textM = msg.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
-          if (!textM) continue;
-          const text = stripTags(textM[1].replace(/<br\s*\/?>/gi, '\n'));
-          if (text.length < 30) continue;
-          if (!isStrictProductCardJob('', text, 'ua')) continue;
-          const postM = msg.match(/data-post="([^"]+)"/);
-          const timeM = msg.match(/datetime="([^"]+)"/);
-          const postUrl = postM ? `https://t.me/${postM[1]}` : `https://t.me/${handle}`;
-          const firstLine = text.split('\n').map(l => l.trim()).find(l => l.length > 6) || text.slice(0, 90);
-          const lead = buildLeadObject({
-            idSeed: postUrl,
-            title: firstLine.slice(0, 120),
-            text,
-            company: `@${handle}`,
-            sourceName: `TG @${handle}`,
-            sourceType: 'telegram',
-            url: postUrl,
-            market: 'ua',
-            publishedAt: timeM ? timeM[1] : undefined
+    const batchResults = await runWithConcurrency(TG_PRODUCT_CARD_CHANNELS, 22, async (handle) => {
+      const found = [];
+      const maxPages = TG_DEEP_PAGINATE_SET.has(handle) ? 14 : 2;
+      let before = '';
+      for (let page = 0; page < maxPages; page++) {
+        try {
+          const url = `https://t.me/s/${handle}${before ? `?before=${before}` : ''}`;
+          const res = await fetch(url, {
+            headers: { 'User-Agent': UA },
+            signal: AbortSignal.timeout(4000)
           });
-          if (lead) found.push(lead);
+          if (!res.ok) break;
+          const html = await res.text();
+          const msgs = html.split('tgme_widget_message_wrap').slice(1);
+          if (!msgs.length) break;
+          let minId = Infinity;
+          for (const msg of msgs) {
+            const postM = msg.match(/data-post="([^"]+)"/);
+            if (postM) {
+              const idNum = parseInt(postM[1].split('/')[1], 10);
+              if (Number.isFinite(idNum) && idNum < minId) minId = idNum;
+            }
+            const postUrl = postM ? `https://t.me/${postM[1]}` : `https://t.me/${handle}`;
+            if (seenPosts.has(postUrl)) continue;
+            const textM = msg.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+            if (!textM) continue;
+            const text = stripTags(textM[1].replace(/<br\s*\/?>/gi, '\n'));
+            if (text.length < 35) continue;
+            if (!TG_VACANCY_INTENT_RX.test(text)) continue;
+            const firstLine = text.split('\n').map(l => l.trim()).find(l => l.length > 6) || text.slice(0, 90);
+            if (!isStrictProductCardJob(firstLine, text, 'ua')) continue;
+            seenPosts.add(postUrl);
+            const timeM = msg.match(/datetime="([^"]+)"/);
+            const lead = buildLeadObject({
+              idSeed: postUrl,
+              title: firstLine.slice(0, 120),
+              text,
+              company: `@${handle}`,
+              sourceName: `TG @${handle}`,
+              sourceType: 'telegram',
+              url: postUrl,
+              market: 'ua',
+              publishedAt: timeM ? timeM[1] : undefined
+            });
+            if (lead) found.push(lead);
+          }
+          if (!Number.isFinite(minId)) break;
+          before = String(minId);
+        } catch {
+          break;
         }
-        return found;
-      } catch {
-        return [];
       }
+      return found;
     });
     for (const arr of batchResults) {
       if (Array.isArray(arr)) items.push(...arr);
@@ -780,6 +893,7 @@ export async function scrapeProductCardJobs({ force = false } = {}) {
   const runners = [
     fetchFreelancehuntJobs(),
     fetchFreelanceUaJobs(),
+    fetchHappyMondayJobs(),
     fetchDouUaJobs(),
     fetchDjinniJobs(),
     fetchTelegramProductCardJobs(),
@@ -791,6 +905,7 @@ export async function scrapeProductCardJobs({ force = false } = {}) {
   const sources = [];
   const allItems = [];
   const seenKey = new Set();
+  const seenFingerprints = new Set();
 
   for (const r of settled) {
     if (r.status !== 'fulfilled') continue;
@@ -798,7 +913,13 @@ export async function scrapeProductCardJobs({ force = false } = {}) {
     for (const it of r.value.items) {
       const k = it.url || it.title.toLowerCase().slice(0, 60);
       if (seenKey.has(k)) continue;
+      const fp = String(it.text || it.title || '')
+        .toLowerCase()
+        .replace(/[^a-zа-яіїєґ0-9]+/gi, '')
+        .slice(0, 75);
+      if (fp.length >= 25 && seenFingerprints.has(fp)) continue;
       seenKey.add(k);
+      if (fp.length >= 25) seenFingerprints.add(fp);
       allItems.push(it);
     }
   }
@@ -933,33 +1054,52 @@ async function enrichStoreContacts(url, isProm = false) {
   return resObj;
 }
 
-async function scrapePromSellersByQuery(searchQuery, maxCount = 20) {
+async function scrapePromSellersByQuery(searchQuery, maxCount = 25) {
   const companies = [];
   const seenIds = new Set();
-  const res = await fetch(`https://prom.ua/ua/search?search_term=${encodeURIComponent(searchQuery)}`, {
-    headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' },
-    signal: AbortSignal.timeout(7500)
+  const maxPages = Math.min(12, Math.max(1, Math.ceil(maxCount / 16) + 1));
+  const pageNums = Array.from({ length: maxPages }, (_, i) => i + 1);
+
+  const pageResults = await runWithConcurrency(pageNums, 4, async (page) => {
+    try {
+      const url = `https://prom.ua/ua/search?search_term=${encodeURIComponent(searchQuery)}${page > 1 ? `&page=${page}` : ''}`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!res.ok) return [];
+      const html = await res.text();
+      const found = [];
+      const rx = /"company":\{"id":(\d+),"__typename":"Company","name":"([^"]+)","slug":"([^"]+)"[^}]*?"regionName":"([^"]*)"[^}]*?(?:"opinionTotal":(\d+))?/g;
+      let m;
+      while ((m = rx.exec(html)) !== null) {
+        const id = m[1];
+        const name = decodeHtml(m[2].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+        const slug = m[3];
+        const region = decodeHtml(m[4].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+        const reviews = m[5] ? parseInt(m[5], 10) : 0;
+        found.push({
+          id,
+          name,
+          website: `https://prom.ua/ua/c${id}-${slug}.html`,
+          region: region || 'Україна',
+          reviews
+        });
+      }
+      return found;
+    } catch {
+      return [];
+    }
   });
-  if (!res.ok) return companies;
-  const html = await res.text();
-  const rx = /"company":\{"id":(\d+),"__typename":"Company","name":"([^"]+)","slug":"([^"]+)"[^}]*?"regionName":"([^"]*)"[^}]*?(?:"opinionTotal":(\d+))?/g;
-  let m;
-  while ((m = rx.exec(html)) !== null) {
-    const id = m[1];
-    if (seenIds.has(id)) continue;
-    seenIds.add(id);
-    const name = decodeHtml(m[2].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
-    const slug = m[3];
-    const region = decodeHtml(m[4].replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
-    const reviews = m[5] ? parseInt(m[5], 10) : 0;
-    companies.push({
-      id,
-      name,
-      website: `https://prom.ua/ua/c${id}-${slug}.html`,
-      region: region || 'Україна',
-      reviews
-    });
-    if (companies.length >= maxCount) break;
+
+  for (const arr of pageResults) {
+    if (!Array.isArray(arr)) continue;
+    for (const c of arr) {
+      if (seenIds.has(c.id)) continue;
+      seenIds.add(c.id);
+      companies.push(c);
+      if (companies.length >= maxCount) return companies;
+    }
   }
   return companies;
 }
@@ -985,10 +1125,10 @@ async function searchGooglePlacesStores(textQuery, apiKey, maxCount = 20, lang =
   }
 }
 
-export async function scrapeProductCardClients({ source = 'prom_ua', niche = 'автотовари', region = 'Україна', limit = 20, googleMapsApiKey = '' } = {}) {
+export async function scrapeProductCardClients({ source = 'prom_ua', niche = 'автотовари', region = 'Україна', limit = 25, googleMapsApiKey = '' } = {}) {
   const cleanNiche = String(niche || 'автотовари').trim();
   const cleanRegion = String(region || 'Україна').trim();
-  const maxStores = Math.min(30, Math.max(5, Number(limit) || 20));
+  const maxStores = Math.min(250, Math.max(5, Number(limit) || 25));
   const rawStores = [];
 
   if (source === 'prom_ua' || source === 'wholesale_ua') {
@@ -1063,8 +1203,9 @@ export async function scrapeProductCardClients({ source = 'prom_ua', niche = 'а
   }
 
   const sliced = rawStores.slice(0, maxStores);
-  const enriched = await runWithConcurrency(sliced, 6, async (st) => {
-    const info = st.website && !st.website.includes('maps.google.com')
+  const enrichLimit = Math.min(sliced.length, 45);
+  const enriched = await runWithConcurrency(sliced, 10, async (st, idx) => {
+    const info = idx < enrichLimit && st.website && !st.website.includes('maps.google.com')
       ? await enrichStoreContacts(st.website, st.isProm)
       : { phone: '', telegram: '', viber: '', email: '', instagram: '', cms: '' };
 

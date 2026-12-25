@@ -39,7 +39,7 @@
     updatedAt: null,
     market: 'all', // 'all' | 'ua' | 'global'
     jobType: 'all', // 'all' | 'permanent' | 'oneoff'
-    platform: 'all',
+    platforms: new Set(), // multi-select Set of platform IDs (empty = all)
     sortBy: 'ai', // 'ai' | 'budget_desc' | 'newest'
     search: '',
     expandedAll: false,
@@ -49,9 +49,10 @@
     openCats: new Set(),
     scraping: false,
     selectedSource: 'prom_ua',
-    selectedLimit: 20,
+    selectedLimit: 25,
     activeModalItem: null,
-    activeModalIsClient: false
+    activeModalIsClient: false,
+    aiOfferGeneratedForId: null
   };
 
   function pcEsc(str) {
@@ -166,7 +167,14 @@
     let list = (pcState.items || []).filter(item => {
       if (pcState.market !== 'all' && item.market !== pcState.market) return false;
       if (pcState.jobType !== 'all' && item.jobType !== pcState.jobType) return false;
-      if (pcState.platform !== 'all' && !(item.platforms || []).includes(pcState.platform)) return false;
+      if (pcState.platforms.size > 0) {
+        const itemPlats = item.platforms || [];
+        let matched = false;
+        for (const p of pcState.platforms) {
+          if (itemPlats.includes(p)) { matched = true; break; }
+        }
+        if (!matched) return false;
+      }
       if (q) {
         const hay = `${item.title} ${item.text} ${item.sourceName} ${item.authorName} ${(item.platforms || []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -185,24 +193,47 @@
     return list;
   }
 
+  function syncPcPlatformButtonsUI() {
+    const allActive = pcState.platforms.size === 0;
+    document.querySelectorAll('#pcPlatformModalList [data-pc-plat]').forEach(btn => {
+      const p = btn.dataset.pcPlat;
+      if (p === 'all') btn.classList.toggle('active', allActive);
+      else btn.classList.toggle('active', pcState.platforms.has(p));
+    });
+  }
+
+  function syncPcFilterButtonsUI() {
+    document.querySelectorAll('#pcFilterMarketSeg [data-pc-market]').forEach(b => b.classList.toggle('active', b.dataset.pcMarket === pcState.market));
+    document.querySelectorAll('#pcFilterTypeSeg [data-pc-type]').forEach(b => b.classList.toggle('active', b.dataset.pcType === pcState.jobType));
+    document.querySelectorAll('#pcFilterSortSeg [data-pc-sort]').forEach(b => b.classList.toggle('active', b.dataset.pcSort === pcState.sortBy));
+  }
+
   function renderPcActiveFilterChips() {
     const row = document.getElementById('pcActiveFiltersContainer');
     const platLbl = document.getElementById('pcActivePlatformLabel');
-    if (platLbl) platLbl.textContent = PC_PLATFORM_LABELS[pcState.platform] || 'Платформи';
+    if (platLbl) {
+      if (pcState.platforms.size === 0) platLbl.textContent = 'Платформи';
+      else if (pcState.platforms.size === 1) {
+        const only = [...pcState.platforms][0];
+        platLbl.textContent = PC_PLATFORM_LABELS[only] || only;
+      } else {
+        platLbl.textContent = `Платформи (${pcState.platforms.size})`;
+      }
+    }
     if (!row) return;
 
     const chips = [];
-    if (pcState.platform !== 'all') {
-      chips.push(`<span class="active-chip">${pcEsc(PC_PLATFORM_LABELS[pcState.platform] || pcState.platform)} <button type="button" data-pc-clear="platform">×</button></span>`);
+    for (const p of pcState.platforms) {
+      chips.push(`<span class="active-chip">${pcEsc(PC_PLATFORM_LABELS[p] || p)} <button type="button" data-pc-clear="platform" data-pc-val="${pcEsc(p)}">×</button></span>`);
     }
     if (pcState.market !== 'all') {
-      chips.push(`<span class="active-chip">${pcState.market === 'ua' ? '🇺🇦 Україна' : '🌍 Захід'} <button type="button" data-pc-clear="market">×</button></span>`);
+      chips.push(`<span class="active-chip">${pcState.market === 'ua' ? 'Україна' : 'Захід'} <button type="button" data-pc-clear="market">×</button></span>`);
     }
     if (pcState.jobType !== 'all') {
       chips.push(`<span class="active-chip">${pcState.jobType === 'oneoff' ? 'Разові' : 'Постійна'} <button type="button" data-pc-clear="jobType">×</button></span>`);
     }
     if (pcState.sortBy !== 'ai') {
-      chips.push(`<span class="active-chip">${pcState.sortBy === 'budget_desc' ? 'Бюджет ↓' : 'Нові ↓'} <button type="button" data-pc-clear="sortBy">×</button></span>`);
+      chips.push(`<span class="active-chip">${pcState.sortBy === 'budget_desc' ? 'За бюджетом' : 'Спочатку нові'} <button type="button" data-pc-clear="sortBy">×</button></span>`);
     }
 
     if (chips.length) {
@@ -250,9 +281,7 @@
       const authorInitial = (item.authorName || item.sourceName || 'К').replace('@', '').charAt(0).toUpperCase();
       const subline = `${formatDateShort(item.createdAt)} , ${authorUser}`;
       const displayText = pcState.expandedAll ? item.text : firstSentence(item.text);
-      const platTags = (item.platforms || []).slice(0, 3).map(p =>
-        `<span class="lead-tag">${pcEsc(PC_PLATFORM_LABELS[p] || p)}</span>`
-      ).join('');
+      const cleanCountry = item.market === 'global' ? 'Захід' : 'Україна';
 
       return `
         <div class="lead-card" data-pc-id="${pcEsc(item.id)}">
@@ -271,8 +300,7 @@
 
           <div class="lead-tags-row">
             <span class="lead-tag budget">Бюджет: ${pcEsc(item.budgetLabel || 'Договірний')}</span>
-            <span class="lead-tag country">${pcEsc(item.country || '🇺🇦 Україна')}</span>
-            ${platTags}
+            <span class="lead-tag country">${pcEsc(cleanCountry)}</span>
           </div>
 
           <div class="lead-actions-row">
@@ -451,12 +479,13 @@
 
   async function runPcClientSearch() {
     if (pcState.scraping) return;
-    const niche = (document.getElementById('pcScrapeNicheInput')?.value || 'автотовари').trim();
-    const region = (document.getElementById('pcScrapeRegionInput')?.value || 'Україна').trim();
+    const niche = (document.getElementById('pcScrapeNicheInput')?.value || '').trim();
+    const rawRegion = (document.getElementById('pcScrapeRegionInput')?.value || '').trim();
     if (!niche) {
       pcToast('Введіть нішу товарів');
       return;
     }
+    const region = rawRegion || (pcState.selectedSource === 'shopify_global' ? 'USA' : 'Україна');
 
     if (typeof closeModal === 'function') closeModal('modalPcScrape');
     pcState.scraping = true;
@@ -577,46 +606,24 @@
     if (pcState.mode === 'vacancies') renderPcVacancies();
   }
 
-  async function openPcOfferModal(item, isClientStore) {
-    pcState.activeModalItem = item;
-    pcState.activeModalIsClient = isClientStore;
+  async function generatePcOfferInModal() {
+    const item = pcState.activeModalItem;
+    const isClientStore = pcState.activeModalIsClient;
+    if (!item) return;
 
-    const titleEl = document.getElementById('pcOfferModalTitle');
-    const scoreBox = document.getElementById('pcOfferScoreBox');
+    const drawer = document.getElementById('pcOfferAiDrawer');
     const skel = document.getElementById('pcOfferSkeleton');
     const ta = document.getElementById('pcOfferTextarea');
-    const contactsRow = document.getElementById('pcOfferContactsRow');
+    if (drawer) drawer.style.display = 'block';
 
-    if (titleEl) titleEl.textContent = isClientStore ? `AI-лист: ${item.name}` : `Вакансія (${item.initialRating || 80}/100)`;
-    if (scoreBox) {
-      if (!isClientStore) {
-        scoreBox.style.display = 'block';
-        scoreBox.innerHTML = `<strong>${pcEsc(item.title)}</strong><br><span style="color:var(--muted);">${pcEsc(item.budgetLabel || 'Договірний')} · ${pcEsc(item.sourceName || '')} · ${pcEsc(item.jobTypeLabel || '')}</span>`;
-      } else {
-        scoreBox.style.display = 'block';
-        scoreBox.innerHTML = `<strong>${pcEsc(item.platform)}</strong> · ${pcEsc(item.region || '')}<br><span style="color:var(--muted);">${pcEsc(item.pain || '')}</span>`;
-      }
-    }
-
-    if (contactsRow) {
-      const btns = [];
-      const tg = isClientStore ? item.telegram : item.contacts?.telegram;
-      const phone = isClientStore ? item.phone : item.contacts?.phone;
-      const viber = isClientStore ? item.viber : (phone && /^\+380/.test(phone) ? phone : '');
-      const email = isClientStore ? item.email : item.contacts?.email;
-      const url = isClientStore ? item.website : item.url;
-
-      if (tg) btns.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="https://t.me/${pcEsc(tg.replace(/^@/, ''))}" target="_blank" rel="noopener">Написати в TG (${pcEsc(tg)})</a>`);
-      if (viber) btns.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?phone=${pcEsc(viber.replace(/[^\d]/g, ''))}" target="_blank" rel="noopener">Viber</a>`);
-      if (phone) btns.push(`<a class="pc-contact-pill pc-contact-pill--tel" href="tel:${pcEsc(phone)}">${pcEsc(phone)}</a>`);
-      if (email) btns.push(`<a class="pc-contact-pill pc-contact-pill--mail" href="mailto:${pcEsc(email)}">${pcEsc(email)}</a>`);
-      if (url) btns.push(`<a class="pc-contact-pill" href="${pcSafeUrl(url)}" target="_blank" rel="noopener">Відкрити джерело ↗</a>`);
-      contactsRow.innerHTML = btns.join('');
+    if (pcState.aiOfferGeneratedForId === item.id && ta && ta.value.trim()) {
+      drawer?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
     }
 
     if (ta) { ta.value = ''; ta.style.display = 'none'; }
     if (skel) skel.style.display = 'block';
-    if (typeof openModal === 'function') openModal('modalPcOffer');
+    drawer?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
     try {
       const res = await fetch('/api/product-cards', {
@@ -629,6 +636,7 @@
         ta.value = json?.offer || 'Не вдалося згенерувати текст.';
         ta.style.display = 'block';
       }
+      pcState.aiOfferGeneratedForId = item.id;
     } catch {
       if (ta) {
         ta.value = 'Помилка генерації. Спробуйте ще раз.';
@@ -636,6 +644,50 @@
       }
     } finally {
       if (skel) skel.style.display = 'none';
+    }
+  }
+
+  function openPcOfferModal(item, isClientStore) {
+    pcState.activeModalItem = item;
+    pcState.activeModalIsClient = isClientStore;
+    pcState.aiOfferGeneratedForId = null;
+
+    const titleEl = document.getElementById('pcOfferModalTitle');
+    const metaEl = document.getElementById('pcOfferModalMeta');
+    const aiSumEl = document.getElementById('pcOfferAiSummary');
+    const fullTextEl = document.getElementById('pcOfferFullText');
+    const drawer = document.getElementById('pcOfferAiDrawer');
+    const ta = document.getElementById('pcOfferTextarea');
+    const skel = document.getElementById('pcOfferSkeleton');
+
+    if (isClientStore) {
+      if (titleEl) titleEl.textContent = item.name || 'Магазин';
+      if (metaEl) metaEl.textContent = `${item.platform || 'Магазин'} , ${item.region || 'Україна'}`;
+      if (aiSumEl) aiSumEl.textContent = item.pain || 'Потенційний клієнт на наповнення карток товарів.';
+      const lines = [
+        item.phone ? `Телефон: ${item.phone}` : '',
+        item.telegram ? `Telegram: ${item.telegram}` : '',
+        item.viber ? `Viber: ${item.viber}` : '',
+        item.email ? `Email: ${item.email}` : '',
+        item.instagram ? `Instagram: ${item.instagram}` : '',
+        item.website ? `Сайт: ${item.website}` : ''
+      ].filter(Boolean);
+      if (fullTextEl) fullTextEl.textContent = lines.join('\n') || item.website || 'Контакти на сайті';
+    } else {
+      const authorUser = item.contacts?.telegram || item.sourceName || '@source';
+      if (titleEl) titleEl.textContent = item.title || 'Вакансія';
+      if (metaEl) metaEl.textContent = `${formatDateShort(item.createdAt)} , ${authorUser}`;
+      if (aiSumEl) aiSumEl.textContent = item.aiSummary || `Вакансія (${item.sourceName || 'джерело'}): наповнення та ведення карток товарів.`;
+      if (fullTextEl) fullTextEl.textContent = item.text || item.title || '';
+    }
+
+    if (ta) { ta.value = ''; ta.style.display = 'none'; }
+    if (skel) skel.style.display = 'none';
+    if (drawer) drawer.style.display = 'none';
+
+    if (typeof openModal === 'function') openModal('modalPcOffer');
+    if (isClientStore) {
+      generatePcOfferInModal();
     }
   }
 
@@ -673,37 +725,46 @@
       if (typeof openModal === 'function') openModal('modalPcFilters');
     });
 
-    // Platforms modal selection
+    // Platforms modal multi-select (full-width rows, blue active with white text)
     document.getElementById('pcPlatformModalList')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pc-plat]');
       if (!btn) return;
-      pcState.platform = btn.dataset.pcPlat || 'all';
-      document.querySelectorAll('#pcPlatformModalList [data-pc-plat]').forEach(b => b.classList.toggle('active', b === btn));
+      const plat = btn.dataset.pcPlat || 'all';
+      if (plat === 'all') {
+        pcState.platforms.clear();
+      } else {
+        if (pcState.platforms.has(plat)) pcState.platforms.delete(plat);
+        else pcState.platforms.add(plat);
+      }
       pcHaptic('light');
-      if (typeof closeModal === 'function') closeModal('modalPcPlatforms');
+      syncPcPlatformButtonsUI();
       renderPcVacancies();
     });
 
-    // Filters modal segments
+    // Filters modal full-width checkbox rows
     document.getElementById('pcFilterMarketSeg')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pc-market]');
       if (!b) return;
       pcState.market = b.dataset.pcMarket;
-      document.querySelectorAll('#pcFilterMarketSeg [data-pc-market]').forEach(x => x.classList.toggle('active', x === b));
+      pcHaptic('light');
+      syncPcFilterButtonsUI();
     });
     document.getElementById('pcFilterTypeSeg')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pc-type]');
       if (!b) return;
       pcState.jobType = b.dataset.pcType;
-      document.querySelectorAll('#pcFilterTypeSeg [data-pc-type]').forEach(x => x.classList.toggle('active', x === b));
+      pcHaptic('light');
+      syncPcFilterButtonsUI();
     });
     document.getElementById('pcFilterSortSeg')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pc-sort]');
       if (!b) return;
       pcState.sortBy = b.dataset.pcSort;
-      document.querySelectorAll('#pcFilterSortSeg [data-pc-sort]').forEach(x => x.classList.toggle('active', x === b));
+      pcHaptic('light');
+      syncPcFilterButtonsUI();
     });
     document.getElementById('pcApplyFiltersBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
       if (typeof closeModal === 'function') closeModal('modalPcFilters');
       renderPcVacancies();
     });
@@ -711,11 +772,10 @@
       pcState.market = 'all';
       pcState.jobType = 'all';
       pcState.sortBy = 'ai';
-      pcState.platform = 'all';
-      document.querySelectorAll('#pcFilterMarketSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.pcMarket === 'all'));
-      document.querySelectorAll('#pcFilterTypeSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.pcType === 'all'));
-      document.querySelectorAll('#pcFilterSortSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.pcSort === 'ai'));
-      document.querySelectorAll('#pcPlatformModalList .pc-modal-pill').forEach(b => b.classList.toggle('active', b.dataset.pcPlat === 'all'));
+      pcState.platforms.clear();
+      syncPcFilterButtonsUI();
+      syncPcPlatformButtonsUI();
+      pcHaptic('light');
       if (typeof closeModal === 'function') closeModal('modalPcFilters');
       renderPcVacancies();
     });
@@ -725,10 +785,21 @@
       const btn = e.target.closest('[data-pc-clear]');
       if (!btn) return;
       const key = btn.dataset.pcClear;
-      if (key === 'platform') pcState.platform = 'all';
-      else if (key === 'market') pcState.market = 'all';
-      else if (key === 'jobType') pcState.jobType = 'all';
-      else if (key === 'sortBy') pcState.sortBy = 'ai';
+      if (key === 'platform') {
+        const val = btn.dataset.pcVal;
+        if (val) pcState.platforms.delete(val);
+        else pcState.platforms.clear();
+        syncPcPlatformButtonsUI();
+      } else if (key === 'market') {
+        pcState.market = 'all';
+        syncPcFilterButtonsUI();
+      } else if (key === 'jobType') {
+        pcState.jobType = 'all';
+        syncPcFilterButtonsUI();
+      } else if (key === 'sortBy') {
+        pcState.sortBy = 'ai';
+        syncPcFilterButtonsUI();
+      }
       renderPcVacancies();
     });
 
@@ -785,12 +856,6 @@
       btn.addEventListener('click', () => {
         pcState.selectedSource = btn.dataset.pcScrapeSource || 'prom_ua';
         document.querySelectorAll('#pcScrapeSourceSeg .pc-src-btn').forEach(b => b.classList.toggle('active', b.dataset.val === pcState.selectedSource));
-        if (pcState.selectedSource === 'shopify_global') {
-          const rIn = document.getElementById('pcScrapeRegionInput');
-          const nIn = document.getElementById('pcScrapeNicheInput');
-          if (rIn) rIn.value = 'USA';
-          if (nIn && /^[а-яіїє]/i.test(nIn.value)) nIn.value = 'auto parts';
-        }
         if (typeof openModal === 'function') openModal('modalPcScrape');
       });
     });
@@ -802,17 +867,12 @@
       pcState.selectedSource = b.dataset.val;
       document.querySelectorAll('#pcScrapeSourceSeg .pc-src-btn').forEach(x => x.classList.toggle('active', x === b));
     });
-    document.getElementById('pcNichePresets')?.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-niche]');
-      if (!b) return;
-      const inp = document.getElementById('pcScrapeNicheInput');
-      if (inp) inp.value = b.dataset.niche;
-    });
     document.getElementById('pcScrapeLimitSeg')?.addEventListener('click', (e) => {
-      const b = e.target.closest('.seg-btn');
+      const b = e.target.closest('.pc-limit-btn');
       if (!b) return;
-      pcState.selectedLimit = Number(b.dataset.val) || 20;
-      document.querySelectorAll('#pcScrapeLimitSeg .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+      pcState.selectedLimit = Number(b.dataset.val) || 25;
+      pcHaptic('light');
+      document.querySelectorAll('#pcScrapeLimitSeg .pc-limit-btn').forEach(x => x.classList.toggle('active', x === b));
     });
     document.getElementById('pcSubmitScrapeBtn')?.addEventListener('click', runPcClientSearch);
 
@@ -856,7 +916,35 @@
       }
     });
 
-    // Offer modal buttons
+    // Offer modal buttons (1-to-1 with Заявки modal)
+    document.getElementById('pcOfferDirectBtn')?.addEventListener('click', () => {
+      const item = pcState.activeModalItem;
+      const isClient = pcState.activeModalIsClient;
+      if (!item) return;
+      addPcItemToCrm(item, isClient);
+      const tg = isClient ? item.telegram : item.contacts?.telegram;
+      const email = isClient ? item.email : item.contacts?.email;
+      const phone = isClient ? item.phone : item.contacts?.phone;
+      const url = isClient ? item.website : item.url;
+      if (tg) pcOpenUrl(`https://t.me/${tg.replace(/^@/, '')}`);
+      else if (url) pcOpenUrl(url);
+      else if (email) window.location.href = `mailto:${email}`;
+      else if (phone) window.location.href = `tel:${phone}`;
+      else pcToast('Контакт додано в CRM ✓');
+    });
+
+    document.getElementById('pcOfferGenAiBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      generatePcOfferInModal();
+    });
+
+    document.getElementById('pcOfferSourceBtn')?.addEventListener('click', () => {
+      const item = pcState.activeModalItem;
+      const url = pcState.activeModalIsClient ? item?.website : item?.url;
+      if (url) pcOpenUrl(url);
+      else pcToast('Посилання на джерело відсутнє');
+    });
+
     document.getElementById('pcOfferCopyBtn')?.addEventListener('click', async () => {
       const text = document.getElementById('pcOfferTextarea')?.value || '';
       if (!text) return;
@@ -866,11 +954,6 @@
         pcToast('Текст скопійовано ✓');
       } catch {
         pcToast('Скопіюйте текст вручну');
-      }
-    });
-    document.getElementById('pcOfferCrmBtn')?.addEventListener('click', () => {
-      if (pcState.activeModalItem) {
-        addPcItemToCrm(pcState.activeModalItem, pcState.activeModalIsClient);
       }
     });
   }

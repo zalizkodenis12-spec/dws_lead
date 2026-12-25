@@ -128,7 +128,7 @@
   <!-- Leaflet Interactive Maps CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
   
-  <link rel="stylesheet" href="css/app.css?v=4.9.7">
+  <link rel="stylesheet" href="css/app.css?v=4.9.8">
   <link rel="icon" type="image/png" href="assets/app-avatar.png">
 </head>
 <body class="light-theme">
@@ -2856,61 +2856,91 @@
     </div>
   </div>
 
-  <!-- MODAL: ПЛАТФОРМИ КАРТОК ТОВАРІВ (1-в-1 як Категорії у Заявках) -->
+  <!-- MODAL: ПЛАТФОРМИ КАРТОК ТОВАРІВ (1 платформа на рядок, мультивибір) -->
   <div id="modalPcPlatforms" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
         <h3 class="modal-title" style="flex:1;text-align:center;">Платформи та маркетплейси</h3>
         <button type="button" class="modal-close" data-close="modalPcPlatforms">&times;</button>
       </div>
-      <div class="modal-body" style="padding:16px;">
-        <div class="pc-modal-pills" id="pcPlatformModalList">
-          <button type="button" class="pc-modal-pill active" data-pc-plat="all">Всі платформи</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="rozetka">Rozetka</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="prom">Prom.ua</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="horoshop">Хорошоп</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="olx">OLX</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="opencart">OpenCart</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="shopify">Shopify</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="woocommerce">WooCommerce</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="amazon">Amazon</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="ebay">eBay</button>
-          <button type="button" class="pc-modal-pill" data-pc-plat="etsy">Etsy</button>
+      <div class="modal-body" style="padding:14px 16px; max-height:62vh; overflow-y:auto;">
+        <div class="pc-platform-list" id="pcPlatformModalList">
+          <button type="button" class="pc-platform-row active" data-pc-plat="all">Всі платформи</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="rozetka">Rozetka</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="prom">Prom.ua</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="horoshop">Хорошоп</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="olx">OLX</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="opencart">OpenCart</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="shopify">Shopify</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="woocommerce">WooCommerce</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="amazon">Amazon</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="ebay">eBay</button>
+          <button type="button" class="pc-platform-row" data-pc-plat="etsy">Etsy</button>
         </div>
+      </div>
+      <div class="modal-footer" style="padding:12px 16px;">
+        <button type="button" id="pcApplyPlatformsBtn" class="btn btn--fill btn--block" data-close="modalPcPlatforms">ЗАСТОСУВАТИ</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: ФІЛЬТРИ КАРТОК ТОВАРІВ (1-в-1 як Фільтри у Заявках) -->
+  <!-- MODAL: ФІЛЬТРИ КАРТОК ТОВАРІВ (По 1 повній строці на опцію з чорним чекбоксом зліва) -->
   <div id="modalPcFilters" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
         <h3 class="modal-title" style="flex:1;text-align:center;">Фільтри вакансій</h3>
         <button type="button" class="modal-close" data-close="modalPcFilters">&times;</button>
       </div>
-      <div class="modal-body" style="padding:16px;">
+      <div class="modal-body" style="padding:14px 16px; max-height:68vh; overflow-y:auto;">
         <div class="form-group">
           <label class="form-label">РИНОК:</label>
-          <div class="seg-control" id="pcFilterMarketSeg">
-            <button type="button" class="seg-btn active" data-pc-market="all">Всі</button>
-            <button type="button" class="seg-btn" data-pc-market="ua">🇺🇦 Україна</button>
-            <button type="button" class="seg-btn" data-pc-market="global">🌍 Захід</button>
+          <div class="pc-check-list" id="pcFilterMarketSeg">
+            <button type="button" class="pc-check-row active" data-pc-market="all">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Всі</span>
+            </button>
+            <button type="button" class="pc-check-row" data-pc-market="ua">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Україна</span>
+            </button>
+            <button type="button" class="pc-check-row" data-pc-market="global">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Захід</span>
+            </button>
           </div>
         </div>
         <div class="form-group">
           <label class="form-label">ТИП ЗАЙНЯТОСТІ:</label>
-          <div class="seg-control" id="pcFilterTypeSeg">
-            <button type="button" class="seg-btn active" data-pc-type="all">Всі</button>
-            <button type="button" class="seg-btn" data-pc-type="permanent">Постійна</button>
-            <button type="button" class="seg-btn" data-pc-type="oneoff">Разові</button>
+          <div class="pc-check-list" id="pcFilterTypeSeg">
+            <button type="button" class="pc-check-row active" data-pc-type="all">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Всі</span>
+            </button>
+            <button type="button" class="pc-check-row" data-pc-type="permanent">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Постійна</span>
+            </button>
+            <button type="button" class="pc-check-row" data-pc-type="oneoff">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Разові</span>
+            </button>
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom:4px;">
           <label class="form-label">СОРТУВАННЯ:</label>
-          <div class="seg-control" id="pcFilterSortSeg">
-            <button type="button" class="seg-btn active" data-pc-sort="ai">AI ↓</button>
-            <button type="button" class="seg-btn" data-pc-sort="budget_desc">Бюджет ↓</button>
-            <button type="button" class="seg-btn" data-pc-sort="newest">Нові ↓</button>
+          <div class="pc-check-list" id="pcFilterSortSeg">
+            <button type="button" class="pc-check-row active" data-pc-sort="ai">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">За AI-рейтингом</span>
+            </button>
+            <button type="button" class="pc-check-row" data-pc-sort="budget_desc">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">За бюджетом</span>
+            </button>
+            <button type="button" class="pc-check-row" data-pc-sort="newest">
+              <span class="pc-check-box" aria-hidden="true"></span>
+              <span class="pc-check-label">Спочатку нові</span>
+            </button>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;">
@@ -2921,12 +2951,12 @@
     </div>
   </div>
 
-  <!-- MODAL: НОВИЙ ПОШУК КЛІЄНТІВ (КАРТКИ ТОВАРІВ) -->
+  <!-- MODAL: НОВИЙ ПОШУК МАГАЗИНІВ (КАРТКИ ТОВАРІВ) -->
   <div id="modalPcScrape" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
         <h3 class="modal-title" style="flex:1;text-align:center;">Новий пошук магазинів</h3>
-        <button type="button" class="modal-close" data-close="modalPcScrape">✕</button>
+        <button type="button" class="modal-close" data-close="modalPcScrape">&times;</button>
       </div>
       <div class="modal-body" style="padding:16px;">
         <div class="form-group">
@@ -2940,27 +2970,21 @@
         </div>
         <div class="form-group">
           <label class="form-label">НІША ТОВАРІВ</label>
-          <input type="text" id="pcScrapeNicheInput" class="form-input" value="автотовари" placeholder="автотовари, інструменти, auto parts...">
-          <div class="pc-niche-presets" id="pcNichePresets">
-            <button type="button" data-niche="автотовари">Автотовари</button>
-            <button type="button" data-niche="інструменти">Інструменти</button>
-            <button type="button" data-niche="електроніка">Електроніка</button>
-            <button type="button" data-niche="одяг">Одяг</button>
-            <button type="button" data-niche="косметика">Косметика</button>
-            <button type="button" data-niche="зоотовари">Зоотовари</button>
-            <button type="button" data-niche="auto parts">Auto Parts (EN)</button>
-          </div>
+          <input type="text" id="pcScrapeNicheInput" class="form-input" value="" placeholder="Наприклад: автотовари">
         </div>
         <div class="form-group">
-          <label class="form-label">МІСТО / РЕГІОН</label>
-          <input type="text" id="pcScrapeRegionInput" class="form-input" value="Україна" placeholder="Київ, Україна або USA / UK">
+          <label class="form-label">КРАЇНА / МІСТО / РЕГІОН</label>
+          <input type="text" id="pcScrapeRegionInput" class="form-input" value="" placeholder="Наприклад: Вінниця">
         </div>
         <div class="form-group">
           <label class="form-label">ЛІМІТ МАГАЗИНІВ</label>
-          <div class="seg-control" id="pcScrapeLimitSeg">
-            <button type="button" class="seg-btn" data-val="10">10</button>
-            <button type="button" class="seg-btn active" data-val="20">20</button>
-            <button type="button" class="seg-btn" data-val="30">30</button>
+          <div class="pc-limit-grid" id="pcScrapeLimitSeg">
+            <button type="button" class="pc-limit-btn" data-val="10">10</button>
+            <button type="button" class="pc-limit-btn active" data-val="25">25</button>
+            <button type="button" class="pc-limit-btn" data-val="50">50</button>
+            <button type="button" class="pc-limit-btn" data-val="100">100</button>
+            <button type="button" class="pc-limit-btn" data-val="150">150</button>
+            <button type="button" class="pc-limit-btn" data-val="250">250</button>
           </div>
         </div>
         <button type="button" id="pcSubmitScrapeBtn" class="btn btn--fill btn--block" style="margin-top:12px;padding:14px;font-weight:800;">
@@ -2970,34 +2994,63 @@
     </div>
   </div>
 
-  <!-- MODAL: AI-ВІДГУК / AI-ЛИСТ ДЛЯ КАРТОК ТОВАРІВ -->
+  <!-- MODAL: ДЕТАЛІ ВАКАНСІЇ / AI-ВІДГУК (1-в-1 як Заявки) -->
   <div id="modalPcOffer" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h3 class="modal-title" id="pcOfferModalTitle">AI-відгук (DenisWeb Studio)</h3>
-        <button type="button" class="modal-close" data-close="modalPcOffer">✕</button>
+        <div class="modal-lead-header-info">
+          <h3 class="modal-title" id="pcOfferModalTitle">Вакансія</h3>
+          <div class="modal-lead-meta" id="pcOfferModalMeta">Сьогодні</div>
+        </div>
+        <button type="button" class="modal-close" data-close="modalPcOffer">&times;</button>
       </div>
-      <div class="modal-body" style="padding:16px;">
-        <div id="pcOfferScoreBox" class="pc-score-box" style="display:none;"></div>
-        <div id="pcOfferSkeleton" style="display:none;padding:10px 0;">
-          <div class="skeleton skeleton-text" style="width:92%;"></div>
-          <div class="skeleton skeleton-text" style="width:84%;"></div>
-          <div class="skeleton skeleton-text" style="width:70%;"></div>
+      <div class="modal-body">
+        <!-- Dashed AI Summary Box (1-в-1 як у Заявках) -->
+        <div class="ai-summary-card" id="pcOfferAiBox">
+          <div class="ai-summary-title">КОРОТКО ВІД AI:</div>
+          <div class="ai-summary-desc" id="pcOfferAiSummary"></div>
         </div>
-        <textarea id="pcOfferTextarea" class="form-textarea" rows="8" style="width:100%;font-size:0.86rem;line-height:1.45;"></textarea>
-        <div id="pcOfferContactsRow" class="pc-contact-pills" style="margin:12px 0;"></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
-          <button type="button" id="pcOfferCopyBtn" class="btn btn--fill" style="padding:12px;font-weight:800;">СКОПІЮВАТИ ТЕКСТ</button>
-          <button type="button" id="pcOfferCrmBtn" class="btn btn--out" style="padding:12px;font-weight:800;">+ В CRM</button>
+
+        <!-- Full text of vacancy -->
+        <div class="take-modal-text-wrap mt-3" id="pcOfferTextWrap">
+          <label class="form-sublabel">ТЕКСТ ВАКАНСІЇ:</label>
+          <div class="take-modal-text" id="pcOfferFullText"></div>
         </div>
+
+        <!-- On-demand AI-відгук / AI-лист drawer -->
+        <div id="pcOfferAiDrawer" style="display:none; margin-top:12px;">
+          <label class="form-sublabel">ЗГЕНЕРОВАНИЙ AI-ВІДГУК:</label>
+          <div id="pcOfferSkeleton" style="display:none;padding:10px 0;">
+            <div class="skeleton skeleton-text" style="width:92%;"></div>
+            <div class="skeleton skeleton-text" style="width:84%;"></div>
+            <div class="skeleton skeleton-text" style="width:70%;"></div>
+          </div>
+          <textarea id="pcOfferTextarea" class="form-textarea" rows="7" style="width:100%;font-size:0.85rem;line-height:1.45;"></textarea>
+          <button type="button" id="pcOfferCopyBtn" class="btn btn--out btn--block" style="margin-top:8px;padding:10px;font-weight:700;">СКОПІЮВАТИ ТЕКСТ</button>
+        </div>
+      </div>
+      <div class="modal-footer flex-col gap-2" style="display:flex;flex-direction:column;width:100%;gap:10px;">
+        <!-- РЯД 1: По 50% обидві кнопки сині з білим текстом -->
+        <div style="display:flex;gap:8px;width:100%;">
+          <button type="button" id="pcOfferDirectBtn" class="btn btn--fill" style="flex:1;background:#0066ff !important;color:#ffffff !important;border:none;font-weight:700;padding:13px 8px;border-radius:12px;font-size:0.88rem;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,102,255,0.25);">
+            НАПИСАТИ КЛІЄНТУ
+          </button>
+          <button type="button" id="pcOfferGenAiBtn" class="btn btn--fill" style="flex:1;background:#0066ff !important;color:#ffffff !important;border:none;font-weight:700;padding:13px 8px;border-radius:12px;font-size:0.88rem;cursor:pointer;text-align:center;white-space:nowrap;box-shadow:0 4px 12px rgba(0,102,255,0.25);">
+            AI-ВІДГУК
+          </button>
+        </div>
+        <!-- РЯД 2: На всю ширину чорна кнопка з білим текстом -->
+        <button type="button" id="pcOfferSourceBtn" class="btn" style="width:100%;display:block;background:#000000 !important;color:#ffffff !important;border:1px solid #4b5563 !important;font-weight:700;padding:13px 14px;border-radius:12px;font-size:0.88rem;cursor:pointer;text-align:center;">
+          ВІДКРИТИ В ДЖЕРЕЛІ ↗
+        </button>
       </div>
     </div>
   </div>
 
   <!-- Leaflet Interactive Maps JS Engine -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="js/app.js?v=4.9.7"></script>
-  <script src="js/product-cards.js?v=4.9.7"></script>
+  <script src="js/app.js?v=4.9.8"></script>
+  <script src="js/product-cards.js?v=4.9.8"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
