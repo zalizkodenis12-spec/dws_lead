@@ -543,19 +543,24 @@
       if (isOpen) {
         const cardsHtml = items.length ? items.map((st, idx) => {
           const inCrm = crmSet.has('pcc-' + st.id);
-          const score = Number.isFinite(st.auditScore) ? st.auditScore : 7;
+          const hasScore = Number.isFinite(st.auditScore);
+          const scoreBadgeText = hasScore ? `★ ${st.auditScore}/10` : 'Аудит';
           const skuLine = [
             st.platform || srcLabel,
             st.productCount !== null && st.productCount !== undefined ? `${st.productCount.toLocaleString('uk-UA')} товарів` : '',
+            st.reviews ? `${st.reviews} відг.` : '',
             st.region && st.region !== 'Україна' ? st.region : ''
           ].filter(Boolean).join(' · ');
 
           const contactRows = [];
           if (st.sampleProductUrl) {
+            const prodLbl = st.auditedProductTitle
+              ? `Картка: ${st.auditedProductTitle.slice(0, 58)}`
+              : 'Перевірена картка товару';
             contactRows.push(`
               <div class="pc-nfc-contact-row">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-                <a href="${pcSafeUrl(st.sampleProductUrl)}" target="_blank" rel="noopener">Перевірена картка товару</a>
+                <a href="${pcSafeUrl(st.sampleProductUrl)}" target="_blank" rel="noopener">${pcEsc(prodLbl)}</a>
               </div>`);
           }
           if (st.phone) {
@@ -613,7 +618,7 @@
                   <span>${pcEsc(st.name)}</span>
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#0066FF" stroke-width="2.2" style="flex-shrink:0;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                 </a>
-                <span class="pc-nfc-score-pill">★ ${score}/10</span>
+                <span class="pc-nfc-score-pill">${pcEsc(scoreBadgeText)}</span>
               </div>
 
               <div class="pc-nfc-venue-sub">${pcEsc(skuLine)}</div>
@@ -978,19 +983,20 @@
     const skuTxt = store.productCount !== null && store.productCount !== undefined ? `${store.productCount.toLocaleString('uk-UA')} товарів` : 'Каталог';
     if (metaEl) metaEl.textContent = `${store.platform || 'Маркетплейс'} · ${skuTxt} · ${store.region || 'Україна'}`;
 
-    const score = Number.isFinite(store.auditScore) ? store.auditScore : 7;
+    const hasScore = Number.isFinite(store.auditScore);
     if (scoreEl) {
-      scoreEl.textContent = `${score}/10`;
+      scoreEl.textContent = hasScore ? `${store.auditScore}/10` : 'Аудит';
       scoreEl.className = 'pc-audit-badge';
     }
     if (descEl) {
       const revStr = store.reviews ? ` · ${store.reviews} відгуків${store.rating ? ` (${store.rating})` : ''}` : '';
+      const prodStr = store.auditedProductTitle ? ` Товар: «${store.auditedProductTitle}».` : '';
       const parts = [];
       if (store.photosCount !== null && store.photosCount !== undefined) parts.push(`Фото: ${store.photosCount} шт`);
       if (store.descLength !== null && store.descLength !== undefined) parts.push(`Опис: ${store.descLength} симв.`);
       if (store.specsCount !== null && store.specsCount !== undefined) parts.push(`Хар-к: ${store.specsCount}`);
       const statsStr = parts.length ? ` (${parts.join(' · ')})` : '';
-      descEl.textContent = `${store.platform || 'Маркетплейс'}${store.productCount ? ` · ${store.productCount} товарів` : ''}${revStr}. Косяк: ${store.mainDefect || 'неповне заповнення карток'}${statsStr}.`;
+      descEl.textContent = `${store.platform || 'Маркетплейс'}${store.productCount ? ` · ${store.productCount} товарів` : ''}${revStr}.${prodStr} ${store.mainDefect || 'Натисніть AI-Аудит для перевірки'}${statsStr}.`;
     }
     if (checkEl) checkEl.innerHTML = '';
 

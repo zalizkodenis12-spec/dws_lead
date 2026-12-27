@@ -961,7 +961,23 @@ async function runWithConcurrency(list, limit, worker) {
   return out;
 }
 
-function computeCardAudit({ productCount = null, photosCount = null, descLength = null, specsCount = null, titleLength = null, tagsCount = null, platform = 'Prom.ua' }) {
+function computeCardAudit({ productCount = null, photosCount = null, descLength = null, specsCount = null, titleLength = null, tagsCount = null, platform = 'Prom.ua', audited = false }) {
+  if (!audited && photosCount === null && descLength === null && specsCount === null) {
+    return {
+      audited: false,
+      score: null,
+      productCount: Number.isFinite(productCount) ? productCount : null,
+      under2000: !Number.isFinite(productCount) || productCount <= 2000,
+      photosCount: null,
+      descLength: null,
+      specsCount: null,
+      defects: [],
+      mainDefect: /rozetka|епіцентр|olx|shafa/i.test(platform)
+        ? `Перейдіть на сторінку продавця на ${platform} або натисніть «AI-Аудит» для перевірки`
+        : 'Натисніть «AI-Аудит» для живої перевірки картки товару'
+    };
+  }
+
   let score = 10;
   const defects = [];
 
@@ -1004,11 +1020,10 @@ function computeCardAudit({ productCount = null, photosCount = null, descLength 
   const finalScore = Math.max(1, Math.min(10, Math.round(score)));
   const mainDefect = defects.length
     ? defects.slice(0, 2).join(' та ')
-    : (/rozetka|епіцентр/i.test(platform)
-      ? 'неповні характеристики та відсутність SEO-ключів у картках'
-      : 'потенціал для розширення асортименту та покращення SEO-карток');
+    : 'картка заповнена добре — можна пропонувати швидке додавання новинок і прайсів';
 
   return {
+    audited: true,
     score: finalScore,
     productCount: Number.isFinite(productCount) ? productCount : null,
     under2000: !Number.isFinite(productCount) || productCount <= 2000,
@@ -1021,7 +1036,7 @@ function computeCardAudit({ productCount = null, photosCount = null, descLength 
 }
 
 async function auditPromProductCard(productUrl) {
-  const out = { photosCount: null, descLength: null, specsCount: null, titleLength: null, samplePhotoUrl: '' };
+  const out = { audited: false, productTitle: '', photosCount: null, descLength: null, specsCount: null, titleLength: null, samplePhotoUrl: '' };
   if (!productUrl) return out;
   try {
     await assertSafeExternalUrl(productUrl);
@@ -1034,7 +1049,10 @@ async function auditPromProductCard(productUrl) {
     const html = await res.text();
 
     const titleM = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-    if (titleM) out.titleLength = stripTags(titleM[1]).length;
+    if (titleM) {
+      out.productTitle = stripTags(titleM[1]).slice(0, 110);
+      out.titleLength = out.productTitle.length;
+    }
 
     // Extract description of THIS product from Apollo JSON
     const descM = html.match(/"descriptionPlain":"((?:[^"\\]|\\.)*)"/) || html.match(/"description":"((?:[^"\\]|\\.)*)"/);
@@ -1055,17 +1073,19 @@ async function auditPromProductCard(productUrl) {
       const firstImg = prodImgBlock[1].match(/https:\/\/images\.(?:prom|bigl)\.ua\/\d+_w\d+_h\d+[^"\\]*/);
       if (firstImg) out.samplePhotoUrl = firstImg[0];
     } else {
-      const mainImgs = new Set([...html.slice(0, 60000).matchAll(/images\.(?:prom|bigl)\.ua\/(\d+)_w640_h640/g)].map(m => m[1]));
       const firstImg = html.match(/https:\/\/images\.(?:prom|bigl)\.ua\/\d+_w640_h640[^"\\]*/);
       if (firstImg) out.samplePhotoUrl = firstImg[0];
-      out.photosCount = mainImgs.size ? Math.min(8, mainImgs.size) : (firstImg ? 1 : 1);
+      out.photosCount = firstImg ? 1 : null;
+    }
+    if (out.productTitle || out.descLength !== null || out.photosCount !== null) {
+      out.audited = true;
     }
   } catch { /* silent */ }
   return out;
 }
 
 async function auditShopifyStore(originUrl) {
-  const out = { productCount: null, photosCount: null, descLength: null, specsCount: null, titleLength: null, tagsCount: null, sampleProductUrl: '', samplePhotoUrl: '' };
+  const out = { audited: false, productTitle: '', productCount: null, photosCount: null, descLength: null, specsCount: null, titleLength: null, tagsCount: null, sampleProductUrl: '', samplePhotoUrl: '' };
   try {
     const origin = new URL(originUrl).origin;
     const apiUrl = `${origin}/products.json?limit=250`;
@@ -1079,15 +1099,83 @@ async function auditShopifyStore(originUrl) {
     const prods = Array.isArray(json?.products) ? json.products : [];
     if (!prods.length) return out;
 
+    out.audited = true;
     out.productCount = prods.length;
     const sample = prods.slice(0, 3);
+    out.productTitle = String(sample[0]?.title || '').slice(0, 110);
     out.photosCount = Math.round(sample.reduce((a, p) => a + (p.images?.length || 0), 0) / sample.length);
     out.descLength = Math.round(sample.reduce((a, p) => a + stripTags(p.body_html || '').length, 0) / sample.length);
     out.specsCount = Math.round(sample.reduce((a, p) => a + (p.options?.length || 0) + (p.variants?.length > 1 ? 2 : 0), 0) / sample.length);
-    out.titleLength = (sample[0]?.title || '').length;
+    out.titleLength = out.productTitle.length;
     out.tagsCount = Array.isArray(sample[0]?.tags) ? sample[0].tags.length : (sample[0]?.tags ? String(sample[0].tags).split(',').filter(Boolean).length : 0);
     if (sample[0]?.handle) out.sampleProductUrl = `${origin}/products/${sample[0].handle}`;
     if (sample[0]?.images?.[0]?.src) out.samplePhotoUrl = sample[0].images[0].src;
+  } catch { /* silent */ }
+  return out;
+}
+
+async function auditStandaloneProductPage(storeUrl, homeHtml) {
+  const out = { audited: false, productTitle: '', photosCount: null, descLength: null, specsCount: null, titleLength: null, sampleProductUrl: '', samplePhotoUrl: '' };
+  try {
+    const origin = new URL(storeUrl).origin;
+    // Find an actual product page URL (never audit homepage logos/banners as a product card!)
+    const hrefMatches = [...homeHtml.matchAll(/href=["']([^"'#]+)["']/gi)].map(m => m[1]);
+    let prodUrl = '';
+    for (const raw of hrefMatches) {
+      if (/(?:\/product\/|\/products\/|\/tovar\/|\/p\d+-|route=product\/product|\/item\/)/i.test(raw) && !/(?:cart|checkout|login|compare|wishlist)/i.test(raw)) {
+        try {
+          const full = new URL(raw, origin).href;
+          if (full.startsWith(origin)) { prodUrl = full; break; }
+        } catch {}
+      }
+    }
+    if (!prodUrl) return out;
+    await assertSafeExternalUrl(prodUrl);
+    const res = await fetch(prodUrl, {
+      headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(3500)
+    });
+    if (!res.ok) return out;
+    const pHtml = await res.text();
+    out.sampleProductUrl = prodUrl;
+
+    const h1M = pHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    if (h1M) {
+      out.productTitle = stripTags(h1M[1]).slice(0, 110);
+      out.titleLength = out.productTitle.length;
+    }
+
+    // Parse Schema.org Product JSON-LD if present (super accurate on Horoshop/OpenCart/WooCommerce!)
+    const ldBlocks = [...pHtml.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+    for (const b of ldBlocks) {
+      try {
+        const obj = JSON.parse(b[1].trim());
+        const prod = obj['@type'] === 'Product' ? obj : (Array.isArray(obj['@graph']) ? obj['@graph'].find(x => x['@type'] === 'Product') : null);
+        if (prod) {
+          if (!out.productTitle && prod.name) {
+            out.productTitle = stripTags(prod.name).slice(0, 110);
+            out.titleLength = out.productTitle.length;
+          }
+          if (prod.description) out.descLength = stripTags(prod.description).length;
+          if (prod.image) {
+            const imgs = Array.isArray(prod.image) ? prod.image : [prod.image];
+            out.photosCount = imgs.length;
+            const first = typeof imgs[0] === 'string' ? imgs[0] : imgs[0]?.url;
+            if (first && /^https?:\/\//i.test(first)) out.samplePhotoUrl = first;
+          }
+          break;
+        }
+      } catch {}
+    }
+
+    // Count specification rows in characteristics tables
+    const specRows = (pHtml.match(/<tr[^>]*>[\s\S]{10,250}<\/tr>/gi) || []).length;
+    const dlRows = (pHtml.match(/<dt[^>]*>/gi) || []).length;
+    out.specsCount = Math.min(35, Math.max(specRows, dlRows));
+    if (out.productTitle || out.descLength !== null || out.photosCount !== null) {
+      out.audited = true;
+    }
   } catch { /* silent */ }
   return out;
 }
@@ -1178,7 +1266,7 @@ async function enrichStoreContacts(url, isProm = false, sampleProductUrl = '') {
       }
     }
 
-    // Level-1 Card Audit for Prom/Bigl (sample product page) or Shopify (/products.json) or standalone site
+    // Level-1 Card Audit: ONLY audit ACTUAL product pages (never homepage logos/banners!)
     if (isProm && sampleProductUrl) {
       resObj.cardAudit = await auditPromProductCard(sampleProductUrl);
     } else if (resObj.cms === 'Shopify') {
@@ -1186,17 +1274,7 @@ async function enrichStoreContacts(url, isProm = false, sampleProductUrl = '') {
       if (shAudit.productCount !== null) resObj.productCount = shAudit.productCount;
       resObj.cardAudit = shAudit;
     } else if (!isProm) {
-      // Standalone Horoshop / OpenCart / WooCommerce quick HTML audit
-      const imgsOnPage = new Set([...html.matchAll(/<img[^>]+src=["']([^"']+\.(?:jpg|jpeg|webp|png))[^"']*["']/gi)].map(m => m[1]));
-      const h1M = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-      const metaDesc = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i);
-      resObj.cardAudit = {
-        photosCount: Math.min(8, imgsOnPage.size),
-        descLength: metaDesc ? metaDesc[1].length : 0,
-        specsCount: (html.match(/характеристик|attribute|spec/gi) || []).length,
-        titleLength: h1M ? stripTags(h1M[1]).length : 0,
-        samplePhotoUrl: [...imgsOnPage].find(u => /^https?:\/\//i.test(u)) || ''
-      };
+      resObj.cardAudit = await auditStandaloneProductPage(url, html);
     }
 
     // Standalone site: check /contacts if missing TG/Email/Phone
@@ -1467,87 +1545,179 @@ export async function scrapeProductCardClients({
 
   const discoveryTasks = [];
 
-  // Task A: Google Places API (100% reliable on Vercel cloud IPs, 400ms!)
-  if (apiKey) {
-    discoveryTasks.push(
-      searchGooglePlacesMultiQuery(placesQueriesMap[normSource] || placesQueriesMap.prom_ua, apiKey, maxStores, isGlobal ? 'en' : 'uk')
-        .then(places => places.map(p => ({
-          name: p.displayName?.text || 'Магазин',
-          website: p.websiteUri || p.googleMapsUri || '',
-          prePhone: isGlobal
-            ? (p.internationalPhoneNumber || p.nationalPhoneNumber || '')
-            : (normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || p.nationalPhoneNumber || ''),
-          platform: mpPlatformLabel,
-          marketplaceKey: normSource,
-          market: isGlobal ? 'global' : 'ua',
-          niche: cleanNiche,
-          region: p.formattedAddress || cleanRegion,
-          reviews: p.userRatingCount || 0,
-          rating: p.rating ? `${p.rating}★` : '',
-          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0} відг.)` : '',
-          isProm: !!(p.websiteUri && /prom\.ua/i.test(p.websiteUri))
-        })))
-    );
-  }
-
-  // Task B: Live Prom.ua Apollo JSON scraper (works great locally & when Prom responds fast)
-  if (!isGlobal) {
+  // STRICT MARKETPLACE DISCOVERY: never mix unrelated Google Maps sites into Prom/Rozetka/Epicentr/OLX!
+  if (normSource === 'prom_ua' || normSource === 'wholesale_ua') {
     discoveryTasks.push(
       scrapeEvoMarketplaceSellers('prom.ua', promQuery, fetchTarget, 5800)
         .then(sellers => sellers.map(s => ({
           name: s.name,
           website: s.website,
-          platform: normSource === 'prom_ua' ? 'Prom.ua' : (normSource === 'wholesale_ua' ? 'Опт / Prom.ua' : `${mpPlatformLabel.split('/')[0].trim()} / Prom`),
-          marketplaceKey: normSource,
+          platform: normSource === 'wholesale_ua' ? 'Опт / Prom.ua' : 'Prom.ua',
+          marketplaceKey: 'prom_ua',
           market: 'ua',
           niche: cleanNiche,
           region: s.region || cleanRegion,
           reviews: s.reviews,
           rating: s.positivePct ? `${s.positivePct}%` : '',
-          productHint: s.reviews ? `${s.reviews} відгуків` : 'Активний селер',
+          productHint: s.reviews ? `${s.reviews} відгуків` : 'Активний селер Prom.ua',
           sampleProductUrl: s.sampleProductUrl,
           samplePhotoUrl: s.samplePhotoUrl,
           isProm: true
         })))
     );
-  }
-
-  // Task C: Marketplace-specific web search (DDG with short timeout, non-blocking)
-  const ddgQueryMap = {
-    rozetka: `site:rozetka.com.ua/ua/seller/ ${cleanNiche}`,
-    epicentr: `site:epicentrk.ua/ua/ ${cleanNiche}`,
-    horoshop: `"Працює на Хорошоп" ${cleanNiche}`,
-    olx_shafa: `site:olx.ua/d/uk/obyavlenie/ ${cleanNiche}`,
-    shopify_global: `site:myshopify.com ${cleanNiche}`
-  };
-  if (ddgQueryMap[normSource]) {
+    // Secondary Prom.ua seller discovery via DDG ONLY matching prom.ua domains
     discoveryTasks.push(
-      searchDuckDuckGoHtml(ddgQueryMap[normSource], Math.min(18, maxStores))
-        .then(rows => rows.filter(d => !/horoshop\.ua/i.test(d.url)).map(d => {
-          let site = d.url;
-          if (normSource === 'shopify_global') {
-            try { site = new URL(d.url).origin; } catch {}
-          }
-          const cleanName = d.title
-            .replace(/\s*[-|–•].*(?:rozetka|епіцентр|olx).*/i, '')
-            .replace(/^Продавець\s+/i, '')
-            .split(/[|–—]/)[0]
-            .trim()
-            .slice(0, 75) || 'Магазин';
+      searchDuckDuckGoHtml(`site:prom.ua/ua/c ${cleanNiche}`, Math.min(15, maxStores))
+        .then(rows => rows.filter(d => /prom\.ua/i.test(d.url)).map(d => ({
+          name: d.title.replace(/\s*[-|–—].*prom\.ua.*/i, '').trim().slice(0, 75) || 'Магазин Prom.ua',
+          website: d.url,
+          platform: 'Prom.ua',
+          marketplaceKey: 'prom_ua',
+          market: 'ua',
+          niche: cleanNiche,
+          region: cleanRegion,
+          productHint: 'Селер Prom.ua',
+          isProm: true
+        })))
+    );
+  } else if (normSource === 'rozetka') {
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(`site:rozetka.com.ua/ua/seller/ ${cleanNiche}`, Math.min(25, maxStores))
+        .then(rows => rows.filter(d => /rozetka\.com\.ua\/(?:ua\/)?seller\//i.test(d.url)).map(d => {
+          const slugM = d.url.match(/rozetka\.com\.ua\/(?:ua\/)?seller\/([^/?#]+)/i);
+          const cleanName = d.title.replace(/\s*[-|–•].*rozetka.*/i, '').replace(/^Продавець\s+/i, '').trim().slice(0, 75) || (slugM ? slugM[1] : 'Продавець Rozetka');
           return {
             name: cleanName,
-            website: site,
-            platform: mpPlatformLabel.split('/')[0].trim(),
-            marketplaceKey: normSource,
-            market: isGlobal ? 'global' : 'ua',
+            website: d.url,
+            platform: 'Rozetka',
+            marketplaceKey: 'rozetka',
+            market: 'ua',
             niche: cleanNiche,
             region: cleanRegion,
-            productHint: d.snippet ? d.snippet.slice(0, 75) : mpPlatformLabel,
+            productHint: d.snippet ? d.snippet.slice(0, 80) : 'Офіційний продавець Rozetka',
             isProm: false,
-            needsFopEnrich: normSource === 'rozetka' || normSource === 'epicentr'
+            needsFopEnrich: true
           };
         }))
     );
+  } else if (normSource === 'epicentr') {
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(`site:epicentrk.ua/ua/shop/ ${cleanNiche}`, Math.min(25, maxStores))
+        .then(rows => rows.filter(d => /epicentrk\.ua/i.test(d.url)).map(d => ({
+          name: d.title.replace(/\s*[-|–•].*Епіцентр.*/i, '').trim().slice(0, 75) || 'Товар / Продавець Епіцентр',
+          website: d.url,
+          platform: 'Епіцентр',
+          marketplaceKey: 'epicentr',
+          market: 'ua',
+          niche: cleanNiche,
+          region: cleanRegion,
+          productHint: d.snippet ? d.snippet.slice(0, 80) : 'Маркетплейс Епіцентр',
+          isProm: false,
+          needsFopEnrich: true
+        })))
+    );
+  } else if (normSource === 'olx_shafa') {
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(`site:olx.ua/d/uk/obyavlenie/ ${cleanNiche}`, Math.min(20, maxStores))
+        .then(rows => rows.filter(d => /olx\.ua/i.test(d.url)).map(d => ({
+          name: d.title.replace(/\s*[-|–•].*OLX.*/i, '').trim().slice(0, 75) || 'Продавець OLX',
+          website: d.url,
+          platform: 'OLX',
+          marketplaceKey: 'olx_shafa',
+          market: 'ua',
+          niche: cleanNiche,
+          region: cleanRegion,
+          productHint: d.snippet ? d.snippet.slice(0, 80) : 'Оголошення OLX',
+          isProm: false
+        })))
+    );
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(`site:shafa.ua ${cleanNiche}`, Math.min(12, maxStores))
+        .then(rows => rows.filter(d => /shafa\.ua/i.test(d.url)).map(d => ({
+          name: d.title.replace(/\s*[-|–•].*Shafa.*/i, '').trim().slice(0, 75) || 'Продавець Shafa',
+          website: d.url,
+          platform: 'Shafa',
+          marketplaceKey: 'olx_shafa',
+          market: 'ua',
+          niche: cleanNiche,
+          region: cleanRegion,
+          productHint: d.snippet ? d.snippet.slice(0, 80) : 'Магазин на Shafa',
+          isProm: false
+        })))
+    );
+  } else if (normSource === 'horoshop') {
+    // Standalone UA online stores (Horoshop / OpenCart / WooCommerce — strictly real store websites, NEVER maps.google.com!)
+    if (apiKey) {
+      discoveryTasks.push(
+        searchGooglePlacesMultiQuery(placesQueriesMap.horoshop, apiKey, maxStores, 'uk')
+          .then(places => places.filter(p => p.websiteUri && !/(?:instagram\.com|facebook\.com|t\.me|maps\.google)/i.test(p.websiteUri)).map(p => ({
+            name: p.displayName?.text || 'Інтернет-магазин',
+            website: p.websiteUri,
+            prePhone: normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || '',
+            platform: 'Інтернет-магазин UA',
+            marketplaceKey: 'horoshop',
+            market: 'ua',
+            niche: cleanNiche,
+            region: p.formattedAddress || cleanRegion,
+            reviews: p.userRatingCount || 0,
+            rating: p.rating ? `${p.rating}★` : '',
+            productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0} відг.)` : '',
+            isProm: /prom\.ua/i.test(p.websiteUri)
+          })))
+      );
+    }
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(`"Працює на Хорошоп" ${cleanNiche}`, Math.min(15, maxStores))
+        .then(rows => rows.filter(d => !/horoshop\.ua/i.test(d.url)).map(d => ({
+          name: d.title.split(/[|–—-]/)[0].trim().slice(0, 70) || 'Хорошоп магазин',
+          website: d.url,
+          platform: 'Хорошоп',
+          marketplaceKey: 'horoshop',
+          market: 'ua',
+          niche: cleanNiche,
+          region: cleanRegion,
+          productHint: 'Магазин на Хорошоп',
+          isProm: false
+        })))
+    );
+  } else if (normSource === 'shopify_global') {
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(`site:myshopify.com ${cleanNiche}`, Math.min(20, maxStores))
+        .then(rows => rows.map(d => {
+          let origin = d.url;
+          try { origin = new URL(d.url).origin; } catch {}
+          return {
+            name: d.title.split(/[|–—-]/)[0].trim().slice(0, 70) || 'Shopify Store',
+            website: origin,
+            platform: 'Shopify',
+            marketplaceKey: 'shopify_global',
+            market: 'global',
+            niche: cleanNiche,
+            region: cleanRegion,
+            productHint: 'Shopify Store',
+            isProm: false
+          };
+        }))
+    );
+    if (apiKey) {
+      discoveryTasks.push(
+        searchGooglePlacesMultiQuery(placesQueriesMap.shopify_global, apiKey, maxStores, 'en')
+          .then(places => places.filter(p => p.websiteUri && !/(?:instagram\.com|facebook\.com|yelp\.com|maps\.google)/i.test(p.websiteUri)).map(p => ({
+            name: p.displayName?.text || 'Online Store',
+            website: p.websiteUri,
+            prePhone: p.internationalPhoneNumber || p.nationalPhoneNumber || '',
+            platform: 'E-commerce Store',
+            marketplaceKey: 'shopify_global',
+            market: 'global',
+            niche: cleanNiche,
+            region: p.formattedAddress || cleanRegion,
+            reviews: p.userRatingCount || 0,
+            rating: p.rating ? `${p.rating}★` : '',
+            productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0})` : '',
+            isProm: false
+          })))
+      );
+    }
   }
 
   const settledDiscovery = await Promise.allSettled(discoveryTasks);
@@ -1583,6 +1753,7 @@ export async function scrapeProductCardClients({
     const viber = info.viber || (phone && /^\+380/.test(phone) ? phone : '');
     const platform = info.cms || st.platform;
     const audit = computeCardAudit({
+      audited: Boolean(info.cardAudit?.audited),
       productCount: info.productCount,
       photosCount: info.cardAudit?.photosCount ?? null,
       descLength: info.cardAudit?.descLength ?? null,
@@ -1594,6 +1765,7 @@ export async function scrapeProductCardClients({
 
     const sampleProductUrl = info.cardAudit?.sampleProductUrl || st.sampleProductUrl || '';
     const samplePhotoUrl = info.cardAudit?.samplePhotoUrl || st.samplePhotoUrl || '';
+    const auditedProductTitle = info.cardAudit?.productTitle || '';
 
     let group = 'medium_audit';
     if (st.market === 'global') group = 'global_shopify';
@@ -1618,6 +1790,8 @@ export async function scrapeProductCardClients({
         ? `${audit.productCount.toLocaleString('uk-UA')} товарів${st.reviews ? ` · ${st.reviews} відг.` : ''}`
         : (st.productHint || ''),
       auditScore: audit.score,
+      audited: audit.audited,
+      auditedProductTitle,
       defects: audit.defects,
       mainDefect: audit.mainDefect,
       photosCount: audit.photosCount,
@@ -1655,7 +1829,9 @@ export async function scrapeProductCardClients({
     const aUnder = a.productCount !== null && a.productCount <= 2000 ? 1 : 0;
     const bUnder = b.productCount !== null && b.productCount <= 2000 ? 1 : 0;
     if (bUnder !== aUnder) return bUnder - aUnder;
-    if (a.auditScore !== b.auditScore) return a.auditScore - b.auditScore;
+    const aScore = Number.isFinite(a.auditScore) ? a.auditScore : 99;
+    const bScore = Number.isFinite(b.auditScore) ? b.auditScore : 99;
+    if (aScore !== bScore) return aScore - bScore;
     return bHasDirect - aHasDirect;
   });
 

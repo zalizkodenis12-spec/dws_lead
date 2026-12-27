@@ -3,6 +3,7 @@ import {
   checkRateLimit,
   clearRateLimit,
   verifyMasterCodeAndUnlock,
+  verifyMemberAccessCode,
   verifyTelegramWebAppInitData,
   getOwnerTelegramIds,
   canonicalizeAccountKey,
@@ -103,15 +104,16 @@ export default async function handler(req, res) {
       }
     }
 
-    // Case 2: Master Access Code verification + AES-256-GCM Vault Unlock
+    // Case 2: Master Access Code OR separate Member Access Code (for friends/team)
     if (!code) {
       return res.status(401).json({ success: false, error: 'Введіть секретний код доступу' });
     }
 
-    const unlocked = verifyMasterCodeAndUnlock(code);
+    const unlocked = verifyMasterCodeAndUnlock(code) || verifyMemberAccessCode(code);
     if (!unlocked) {
       return res.status(401).json({ success: false, error: 'Невірний секретний код доступу' });
     }
+    const isMemberOnlyLogin = Boolean(unlocked.isMemberCode);
 
     clearRateLimit(req, 'auth_fail');
     const sec = { ...getEffectiveSecrets(req), ...(unlocked.secrets || {}) };
@@ -126,7 +128,7 @@ export default async function handler(req, res) {
 
     if (verifiedTg?.user?.id) {
       tgId = String(verifiedTg.user.id);
-      if (ownerIds.has(tgId)) {
+      if (!isMemberOnlyLogin && ownerIds.has(tgId)) {
         role = 'owner';
         accountKey = 'absolutikdenchik';
         accountName = [verifiedTg.user.first_name, verifiedTg.user.last_name].filter(Boolean).join(' ') || 'Денис Залізко';
@@ -141,6 +143,15 @@ export default async function handler(req, res) {
         accountName = [verifiedTg.user.first_name, verifiedTg.user.last_name].filter(Boolean).join(' ') || `Користувач #${tgId}`;
         accountUser = verifiedTg.user.username ? `@${verifiedTg.user.username}` : `@${accountKey}`;
       }
+    } else if (isMemberOnlyLogin) {
+      // Friend/team code in regular browser: NEVER grant owner privileges!
+      role = 'member';
+      const requestedClean = canonicalizeAccountKey(clientKey || '', req);
+      accountKey = (requestedClean && requestedClean !== 'absolutikdenchik' && requestedClean !== 'zalizkodenis12')
+        ? requestedClean
+        : `member_${Date.now().toString(36)}`;
+      accountName = String(clientName || 'Спеціаліст').slice(0, 64);
+      accountUser = String(clientUser || `@${accountKey}`).slice(0, 64);
     } else {
       const requestedClean = canonicalizeAccountKey(clientKey || '', req);
       if (!requestedClean || requestedClean === 'absolutikdenchik' || requestedClean.startsWith('dev_') || requestedClean.startsWith('guest_')) {

@@ -117,6 +117,35 @@ export async function enforceBotIntegrity() {
     } else if (gm?.result?.type !== 'web_app') {
       await setupMenuButton();
     }
+
+    // Protect bot name, description & short description against token-leak spam hijacks
+    const EXPECTED_NAME = 'DWSlead';
+    const EXPECTED_SHORT = 'DWS Lead — пошук замовлень, CRM та аналітика.';
+    const EXPECTED_DESC = 'DWS Lead — закрита система пошуку заявок, CRM, фінансової аналітики та аудиту маркетплейсів від DenisWeb Studio.';
+
+    const [curName, curShort, curDesc] = await Promise.all([
+      tgRequest('getMyName', {}, 8000),
+      tgRequest('getMyShortDescription', {}, 8000),
+      tgRequest('getMyDescription', {}, 8000)
+    ]);
+
+    const spamRx = /(?:porn|porno|порно|sex|секс|casino|казино|18\+|t\.me\/(?!dwslead_bot)|http)/i;
+    const foundName = String(curName?.result?.name || '');
+    const foundShort = String(curShort?.result?.short_description || '');
+    const foundDesc = String(curDesc?.result?.description || '');
+
+    if (spamRx.test(foundName) || (foundName && foundName !== EXPECTED_NAME)) {
+      await tgRequest('setMyName', { name: EXPECTED_NAME }, 8000);
+      await alertSecurityIncident(`Виявлено та скинуто підміну назви бота («${foundName}»). ОБОВʼЯЗКОВО виконайте /revoke токена у @BotFather!`);
+    }
+    if (spamRx.test(foundShort)) {
+      await tgRequest('setMyShortDescription', { short_description: EXPECTED_SHORT }, 8000);
+      await alertSecurityIncident(`Виявлено та видалено спам у короткому описі бота! ОБОВʼЯЗКОВО виконайте /revoke токена у @BotFather!`);
+    }
+    if (spamRx.test(foundDesc)) {
+      await tgRequest('setMyDescription', { description: EXPECTED_DESC }, 8000);
+      await alertSecurityIncident(`Виявлено та видалено спам в описі бота! ОБОВʼЯЗКОВО виконайте /revoke токена у @BotFather!`);
+    }
   } catch (err) {
     console.warn('[DWS Security] Integrity check warning:', err.message);
   }

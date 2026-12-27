@@ -137,14 +137,25 @@ export function verifyMasterCodeAndUnlock(inputCode) {
   // 1. Try unlocking AES-256-GCM vault (works both on Vercel without env vars & on PC!)
   const unlocked = unlockVaultWithMasterCode(candidate);
   if (unlocked) {
-    return unlocked;
+    return { ...unlocked, isMemberCode: false };
   }
 
   // 2. Fallback to process.env.MASTER_ACCESS_CODE if custom env code is set
   const envMaster = String(process.env.MASTER_ACCESS_CODE || '').trim();
   if (envMaster && envMaster.length >= 8 && timingSafeCompareStrings(candidate, envMaster)) {
     const sec = getEffectiveSecrets();
-    return { secrets: sec, vaultKey: sec.vaultKey || '' };
+    return { secrets: sec, vaultKey: sec.vaultKey || '', isMemberCode: false };
+  }
+  return null;
+}
+
+export function verifyMemberAccessCode(inputCode) {
+  const candidate = String(inputCode || '').trim();
+  if (!candidate || candidate.length < 6) return null;
+  const sec = getEffectiveSecrets();
+  const envMember = String(process.env.MEMBER_ACCESS_CODE || sec.MEMBER_ACCESS_CODE || '').trim();
+  if (envMember && envMember.length >= 6 && timingSafeCompareStrings(candidate, envMember)) {
+    return { secrets: sec, vaultKey: '', isMemberCode: true };
   }
   return null;
 }
