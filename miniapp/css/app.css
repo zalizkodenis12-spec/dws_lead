@@ -6169,34 +6169,43 @@ body.dark-theme .nfc-outreach-bottom-btn {
   display: inline-block;
 }
 
-/* Audit score & SKU badges in store table */
-.pc-audit-badge {
+/* Audit score & SKU badges — ALWAYS BLUE per studio design */
+.pc-audit-badge,
+.pc-audit-badge--hot,
+.pc-audit-badge--mid,
+.pc-audit-badge--ok {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 8px;
-  border-radius: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
   font-family: var(--ffh);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 800;
   background: rgba(0, 102, 255, 0.12);
+  border: 1px solid rgba(0, 102, 255, 0.28);
   color: #0066FF;
   white-space: nowrap;
 }
 
-.pc-audit-badge--hot {
-  background: rgba(239, 68, 68, 0.14);
-  color: #dc2626;
+.pc-verdict-box {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(0, 102, 255, 0.06);
+  border: 1px solid rgba(0, 102, 255, 0.22);
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: var(--text);
 }
 
-.pc-audit-badge--mid {
-  background: rgba(245, 158, 11, 0.16);
-  color: #d97706;
-}
-
-.pc-audit-badge--ok {
-  background: rgba(16, 185, 129, 0.14);
-  color: #059669;
+.pc-verdict-title {
+  font-family: var(--ffh);
+  font-weight: 800;
+  color: #0066FF;
+  margin-bottom: 3px;
+  font-size: 0.76rem;
+  text-transform: uppercase;
 }
 
 .pc-sku-badge {

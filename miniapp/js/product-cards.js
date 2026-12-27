@@ -230,7 +230,10 @@
   }
 
   function pcOpenUrl(url) {
-    const safe = pcSafeUrl(url);
+    let safe = pcSafeUrl(url);
+    if (!safe && url && /^[a-z0-9_.-]+\.html(\?|$)/i.test(String(url).trim())) {
+      try { safe = new URL(String(url).trim(), window.location.origin).href; } catch {}
+    }
     if (!safe) return;
     pcHaptic('light');
     try {
@@ -557,12 +560,20 @@
           }
           if (st.phone) {
             const cleanV = (st.viber || st.phone).replace(/[^\d]/g, '');
+            const cleanPlus = '+' + cleanV;
             contactRows.push(`
               <div class="pc-nfc-contact-row">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
                 <a href="tel:${pcEsc(st.phone)}">${pcEsc(st.phone)}</a>
-                ${st.viber ? `<a class="pc-nfc-inline-tag" href="viber.html?phone=${pcEsc(cleanV)}" target="_blank" rel="noopener">Viber</a>` : ''}
+                ${st.viber ? `<a class="pc-nfc-inline-tag" href="viber.html?num=${pcEsc(cleanV)}" target="_blank" rel="noopener">Viber</a>` : ''}
               </div>`);
+            if (!st.telegram && cleanV.length >= 10) {
+              contactRows.push(`
+                <div class="pc-nfc-contact-row">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                  <a href="https://t.me/${pcEsc(cleanPlus)}" target="_blank" rel="noopener">Telegram по номеру (${pcEsc(cleanPlus)})</a>
+                </div>`);
+            }
           }
           if (st.telegram) {
             contactRows.push(`
@@ -970,15 +981,16 @@
     const score = Number.isFinite(store.auditScore) ? store.auditScore : 7;
     if (scoreEl) {
       scoreEl.textContent = `${score}/10`;
-      scoreEl.className = 'pc-audit-badge ' + (score <= 5 ? 'pc-audit-badge--hot' : (score <= 7 ? 'pc-audit-badge--mid' : 'pc-audit-badge--ok'));
+      scoreEl.className = 'pc-audit-badge';
     }
     if (descEl) {
+      const revStr = store.reviews ? ` · ${store.reviews} відгуків${store.rating ? ` (${store.rating})` : ''}` : '';
       const parts = [];
       if (store.photosCount !== null && store.photosCount !== undefined) parts.push(`Фото: ${store.photosCount} шт`);
       if (store.descLength !== null && store.descLength !== undefined) parts.push(`Опис: ${store.descLength} симв.`);
       if (store.specsCount !== null && store.specsCount !== undefined) parts.push(`Хар-к: ${store.specsCount}`);
       const statsStr = parts.length ? ` (${parts.join(' · ')})` : '';
-      descEl.textContent = `Головний косяк: ${store.mainDefect || 'неповне заповнення карток'}${statsStr}.`;
+      descEl.textContent = `${store.platform || 'Маркетплейс'}${store.productCount ? ` · ${store.productCount} товарів` : ''}${revStr}. Косяк: ${store.mainDefect || 'неповне заповнення карток'}${statsStr}.`;
     }
     if (checkEl) checkEl.innerHTML = '';
 
@@ -1002,7 +1014,11 @@
     if (contactsBar) {
       const pills = [];
       if (store.telegram) pills.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="https://t.me/${pcEsc(store.telegram.replace(/^@/, ''))}" target="_blank" rel="noopener">TG ${pcEsc(store.telegram)}</a>`);
-      if (store.viber) pills.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?phone=${pcEsc(store.viber.replace(/[^\d]/g, ''))}" target="_blank" rel="noopener">Viber</a>`);
+      else if (store.phone) {
+        const cleanP = '+' + store.phone.replace(/[^\d]/g, '');
+        if (cleanP.length >= 11) pills.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="https://t.me/${pcEsc(cleanP)}" target="_blank" rel="noopener">TG по номеру</a>`);
+      }
+      if (store.viber) pills.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?num=${pcEsc(store.viber.replace(/[^\d]/g, ''))}" target="_blank" rel="noopener">Viber</a>`);
       if (store.phone) pills.push(`<a class="pc-contact-pill pc-contact-pill--tel" href="tel:${pcEsc(store.phone)}">${pcEsc(store.phone)}</a>`);
       if (store.email) pills.push(`<a class="pc-contact-pill pc-contact-pill--mail" href="mailto:${pcEsc(store.email)}">${pcEsc(store.email)}</a>`);
       if (store.instagram) pills.push(`<a class="pc-contact-pill" href="https://instagram.com/${pcEsc(store.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">IG ${pcEsc(store.instagram)}</a>`);
@@ -1043,11 +1059,21 @@
       if (a) {
         if (scoreEl) {
           scoreEl.textContent = `${a.score}/10${a.visionUsed ? ' (Vision)' : ''}`;
-          scoreEl.className = 'pc-audit-badge ' + (a.score <= 5 ? 'pc-audit-badge--hot' : (a.score <= 7 ? 'pc-audit-badge--mid' : 'pc-audit-badge--ok'));
+          scoreEl.className = 'pc-audit-badge';
         }
         if (descEl) descEl.textContent = a.summary || '';
-        if (checkEl && Array.isArray(a.checklist)) {
-          checkEl.innerHTML = a.checklist.map(c => `<div style="margin-bottom:4px;">• ${pcEsc(c)}</div>`).join('');
+        if (checkEl) {
+          const blocks = [];
+          if (a.storeProfile) {
+            blocks.push(`<div style="margin-bottom:8px;padding:8px 10px;background:var(--white);border:1px solid var(--border);border-radius:10px;"><strong style="color:var(--black);display:block;margin-bottom:2px;">ПРО МАГАЗИН:</strong>${pcEsc(a.storeProfile)}</div>`);
+          }
+          if (a.verdictBadge || a.verdictReason) {
+            blocks.push(`<div class="pc-verdict-box" style="margin-bottom:8px;"><div class="pc-verdict-title">ВЕРДИКТ: ${pcEsc(a.verdictBadge || 'ВАРТО ПИСАТИ')}</div><div>${pcEsc(a.verdictReason || '')}</div></div>`);
+          }
+          if (Array.isArray(a.checklist)) {
+            blocks.push(a.checklist.map(c => `<div style="margin-bottom:4px;">• ${pcEsc(c)}</div>`).join(''));
+          }
+          checkEl.innerHTML = blocks.join('');
         }
         if (ta && a.readyPitch) ta.value = a.readyPitch;
         pcHaptic('success');
@@ -1298,8 +1324,12 @@
       pcToast('Текст скопійовано! Відкриваю чат...');
       if (st.telegram) {
         pcOpenUrl(`https://t.me/${st.telegram.replace(/^@/, '')}`);
+      } else if (st.phone) {
+        const cleanDigits = st.phone.replace(/[^\d]/g, '');
+        if (cleanDigits.length >= 10) pcOpenUrl(`https://t.me/+${cleanDigits}`);
+        else if (st.viber) pcOpenUrl(`viber.html?num=${encodeURIComponent(st.viber.replace(/[^\d]/g, ''))}`);
       } else if (st.viber) {
-        pcOpenUrl(`viber.html?phone=${encodeURIComponent(st.viber.replace(/[^\d]/g, ''))}`);
+        pcOpenUrl(`viber.html?num=${encodeURIComponent(st.viber.replace(/[^\d]/g, ''))}`);
       } else if (st.email) {
         window.location.href = `mailto:${st.email}?subject=${encodeURIComponent('Пропозиція по каталогу ' + st.name)}&body=${encodeURIComponent(text)}`;
       } else if (st.website) {

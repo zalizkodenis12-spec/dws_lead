@@ -1100,7 +1100,7 @@ async function enrichStoreContacts(url, isProm = false, sampleProductUrl = '') {
   }
   const resObj = {
     phone: '', telegram: '', viber: '', email: '', instagram: '', cms: '',
-    productCount: null, externalSite: '', cardAudit: null
+    productCount: null, externalSite: '', storeAbout: '', cardAudit: null
   };
   try {
     await assertSafeExternalUrl(url);
@@ -1143,8 +1143,12 @@ async function enrichStoreContacts(url, isProm = false, sampleProductUrl = '') {
       resObj.phone = uaPhones.map(normalizeUaPhone).find(Boolean) || '';
     }
 
-    // Telegram
-    const tgMatches = html.matchAll(/https?:\/\/(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,32})/gi);
+    // Store about / meta description (what they sell)
+    const metaAbout = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{15,280})["']/i);
+    if (metaAbout) resObj.storeAbout = stripTags(metaAbout[1]).slice(0, 220);
+
+    // Telegram (t.me, telegram.me, tg://resolve?domain=)
+    const tgMatches = html.matchAll(/(?:https?:\/\/(?:t\.me|telegram\.me)\/|tg:\/\/resolve\?domain=)([a-zA-Z0-9_]{4,32})/gi);
     const tgSkip = new Set(['share', 's', 'addstickers', 'joinchat', 'prom_ua', 'promua', 'bigl_ua', 'horoshop', 'shopify', 'rozetka_ua', 'epicentrk']);
     for (const m of tgMatches) {
       if (!tgSkip.has(m[1].toLowerCase())) {
@@ -1606,6 +1610,8 @@ export async function scrapeProductCardClients({
       niche: st.niche,
       region: st.region,
       reviews: st.reviews || 0,
+      rating: st.rating || '',
+      storeAbout: info.storeAbout || '',
       productCount: audit.productCount,
       under2000: audit.under2000,
       productHint: audit.productCount !== null
@@ -1717,16 +1723,44 @@ async function runDeepCardAudit(rawStore = {}, secretGeminiKey = '') {
   const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
   const score = Number(store.auditScore || 6);
   const defects = Array.isArray(store.defects) && store.defects.length ? store.defects : [store.mainDefect || 'неповне заповнення характеристик та описів'];
+  const skuCount = store.productCount !== null && store.productCount !== undefined ? Number(store.productCount) : null;
+  const reviewsCount = Number(store.reviews || 0);
+  const hasDirectContact = !!(store.telegram || store.phone || store.viber || store.email);
+
+  // Deterministic business verdict: is it actually worth pitching this store?
+  let verdictBadge = 'ТАК — ВАРТО ПИСАТИ';
+  let verdictReason = '';
+  if (skuCount !== null && skuCount > 2000) {
+    verdictBadge = 'НИЗЬКИЙ ПРІОРИТЕТ (ГІГАНТ)';
+    verdictReason = `У магазину ${skuCount.toLocaleString('uk-UA')} товарів — ймовірно вже є штатний контент-відділ або автоматичні фіди. Шанс закрити нижчий, краще фокусуватись на магазинах до 2 000 SKU.`;
+  } else if (score <= 7 && hasDirectContact) {
+    verdictBadge = 'ТАК — ГАРЯЧИЙ КЛІЄНТ';
+    verdictReason = `Ідеальний сегмент (${skuCount ? `${skuCount} товарів` : 'середній магазин'}${reviewsCount ? `, ${reviewsCount} відгуків — є реальні продажі` : ''}), у картках є явні прогалини (${store.mainDefect || defects[0]}) і є прямий контакт для звʼязку. Писати однозначно варто!`;
+  } else if (hasDirectContact) {
+    verdictBadge = 'ТАК — МОЖНА ПРОБУВАТИ';
+    verdictReason = `Живий магазин (${skuCount ? `${skuCount} товарів` : 'активний каталог'}${reviewsCount ? `, ${reviewsCount} відгуків` : ''}) із прямим контактом. Картки непогані (${score}/10), але можна зайти через пропозицію швидкого заливу новинок і прайсів постачальників (5 тест-карток безкоштовно).`;
+  } else {
+    verdictBadge = 'СЕРЕДНІЙ ПРІОРИТЕТ (ПОТРІБЕН ПОШУК КОНТАКТУ)';
+    verdictReason = `Прямого телефону/TG на сторінці не знайдено — варто зайти через «Знайти TG / ФОП в Google» або внутрішній чат майданчика.`;
+  }
+
+  const storeProfileLine = [
+    `Ніша / що продає: ${store.niche || 'інтернет-торгівля'}${store.storeAbout ? ` — ${store.storeAbout.slice(0, 120)}` : ''}.`,
+    `Масштаб і продажі: ${skuCount !== null ? `${skuCount.toLocaleString('uk-UA')} товарів у каталозі` : 'розмір каталогу уточнюється'} · ${reviewsCount > 0 ? `${reviewsCount} відгуків${store.rating ? ` (${store.rating})` : ''} — магазин реально продає` : 'відгуки не вказані або молодий магазин'}.`
+  ].join(' ');
 
   const fallbackResult = {
     score,
     aiPowered: false,
-    summary: `Магазин «${store.name || 'Селер'}» (${store.platform || 'Маркетплейс'}${store.productCount ? `, ~${store.productCount} товарів` : ''}) має оцінку карток ${score}/10. Головна точка росту: ${store.mainDefect || defects[0]}.`,
+    verdictBadge,
+    verdictReason,
+    storeProfile: storeProfileLine,
+    summary: `Магазин «${store.name || 'Селер'}» (${store.platform || 'Маркетплейс'}${skuCount ? `, ${skuCount} товарів` : ''}) — оцінка карток ${score}/10. Головна точка росту: ${store.mainDefect || defects[0]}.`,
     checklist: [
-      `Фото: ${store.photosCount !== null && store.photosCount !== undefined ? `${store.photosCount} шт. на тестовій картці` : 'потрібно додати 4–6 якісних ракурсів на чистому фоні без водяних знаків'}.`,
-      `Опис: ${store.descLength !== null && store.descLength !== undefined ? `${store.descLength} символів (оптимально 600–1200 симв. з ключами та вигодами)` : 'короткий шаблонний текст без SEO-ключів'}.`,
-      `Характеристики: ${store.specsCount !== null && store.specsCount !== undefined ? `${store.specsCount} полів (для фільтрів маркетплейсу бажано 8–12+)` : 'не заповнені фільтрові характеристики — картка губиться у пошуку'}.`,
-      `Масштаб каталогу: ${store.productCount ? `${store.productCount} товарів — ідеальний середній сегмент до 2 000 SKU` : 'середній сегмент — швидкий аудит і тест 5 карток дадуть високу конверсію'}.`
+      `Фото: ${store.photosCount !== null && store.photosCount !== undefined ? `${store.photosCount} шт. на перевіреній картці` : 'варто перевірити білий фон і додати 4–6 ракурсів без водяних знаків'}.`,
+      `Опис: ${store.descLength !== null && store.descLength !== undefined ? `${store.descLength} символів (оптимум 600–1200 симв. з ключами)` : 'короткий опис без ключових запитів'}.`,
+      `Характеристики: ${store.specsCount !== null && store.specsCount !== undefined ? `${store.specsCount} полів (для фільтрів маркетплейсу бажано 8–12+)` : 'неповні характеристики під фільтри'}.`,
+      `Контакти: ${[store.telegram, store.phone, store.email, store.instagram].filter(Boolean).join(', ') || 'пошук через Google / чат маркетплейсу'}.`
     ],
     readyPitch: `Вітаю! Глянув ваш магазин «${store.name || ''}» на ${store.platform || 'маркетплейсі'} — звернув увагу, що в картках ${store.mainDefect || 'не вистачає характеристик та структурованого опису'}, через це частина товарів втрачає покази у фільтрах. Можемо безкоштовно оформити 5 тестових карток (фото, характеристики, SEO-опис), щоб ви побачили різницю. Скинете 5 артикулів на тест?`
   };
@@ -1738,34 +1772,37 @@ async function runDeepCardAudit(rawStore = {}, secretGeminiKey = '') {
   try {
     const parts = [];
     const promptText = `Ти — топ-експерт із маркетплейсів України (Rozetka, Prom.ua, Епіцентр, Хорошоп, Shopify).
-Проведи жорсткий, чесний аудит картки товару магазину для B2B-продажу послуги наповнення карток товарів.
+Проаналізуй магазин і його картку товару, щоб дати фрілансеру/студії чесний вердикт: ЧИ Є СЕНС ЇМ ПИСАТИ і пропонувати послуги наповнення карток товарів.
 
 Дані магазину:
 - Назва: ${store.name || 'Невідомо'}
 - Платформа: ${store.platform || 'Маркетплейс'}
 - Ніша: ${store.niche || ''}
-- Кількість товарів: ${store.productCount ?? 'невідомо'}
-- Відгуків: ${store.reviews ?? 0}
+- Опис магазину: ${store.storeAbout || 'немає'}
+- Кількість товарів: ${skuCount ?? 'невідомо'}
+- Відгуків / рейтинг: ${reviewsCount} (${store.rating || 'н/д'})
+- Регіон: ${store.region || 'Україна'}
+- Контакти: ${[store.telegram, store.phone, store.email, store.instagram].filter(Boolean).join(', ') || 'немає прямого'}
 - Фото на картці: ${store.photosCount ?? 'невідомо'}
 - Довжина опису: ${store.descLength ?? 'невідомо'} символів
 - Характеристик: ${store.specsCount ?? 'невідомо'}
 - Виявлені косяки кодом: ${defects.join('; ')}
 
-Якщо прикріплене фото товару — ОБОВ'ЯЗКОВО оціни візуально:
-1) Чи чистий білий/студійний фон (критично для Rozetka/Епіцентру)?
-2) Чи є водяні знаки, зайві написи, сторонні логотипи або низька якість?
+Якщо прикріплене фото товару — ОБОВ'ЯЗКОВО оціни білий фон і наявність водяних знаків.
 
 Поверни СТРОГО валідний JSON без markdown-обгортки:
 {
   "score": <число від 1 до 10>,
-  "summary": "<1-2 чітких речення українською: головна проблема магазину і чому він втрачає продажі>",
-  "checklist": ["<пункт 1 про фото/фон/водяні знаки>", "<пункт 2 про опис і SEO>", "<пункт 3 про характеристики і фільтри>", "<пункт 4 про потенціал росту>"],
-  "readyPitch": "<готове коротке персоналізоване повідомлення власнику магазину українською до 70 слів із назвою магазину, 1 конкретним косяком і пропозицією 5 безкоштовних тестових карток>"
+  "verdictBadge": "<одне з: ТАК — ГАРЯЧИЙ КЛІЄНТ | ТАК — ВАРТО ПИСАТИ | СЛАБКИЙ ПРІОРИТЕТ>",
+  "verdictReason": "<1-2 чесних речення українською: чи реально цьому магазину потрібен контент-менеджер і чому>",
+  "storeProfile": "<1-2 речення українською: що продає магазин, який масштаб по товарах і відгуках/продажах>",
+  "summary": "<1-2 речення: головний косяк карток>",
+  "checklist": ["<пункт 1 про фото/фон/водяні знаки>", "<пункт 2 про опис і SEO>", "<пункт 3 про характеристики>", "<пункт 4 про продажі/масштаб>"],
+  "readyPitch": "<готове коротке персоналізоване повідомлення власнику до 70 слів із назвою магазину, 1 конкретним косяком і пропозицією 5 безкоштовних тестових карток>"
 }`;
 
     parts.push({ text: promptText });
 
-    // Attach real product photo for Vision inspection if available & safe
     if (store.samplePhotoUrl && /^https?:\/\//i.test(store.samplePhotoUrl)) {
       try {
         await assertSafeExternalUrl(store.samplePhotoUrl);
@@ -1801,6 +1838,9 @@ async function runDeepCardAudit(rawStore = {}, secretGeminiKey = '') {
           score: Math.max(1, Math.min(10, Number(parsed.score) || score)),
           aiPowered: true,
           visionUsed: parts.length > 1,
+          verdictBadge: String(parsed.verdictBadge || verdictBadge),
+          verdictReason: String(parsed.verdictReason || verdictReason),
+          storeProfile: String(parsed.storeProfile || storeProfileLine),
           summary: String(parsed.summary),
           checklist: parsed.checklist.slice(0, 5).map(String),
           readyPitch: String(parsed.readyPitch || fallbackResult.readyPitch)

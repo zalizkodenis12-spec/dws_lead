@@ -86,7 +86,7 @@
   <script>
     (function() {
       var params = new URLSearchParams(window.location.search);
-      var raw = (params.get('num') || '').replace(/\D/g, '');
+      var raw = (params.get('num') || params.get('phone') || '').replace(/\D/g, '');
       if (raw.startsWith('0')) raw = '38' + raw;
       else if (raw.length === 9) raw = '380' + raw;
       if (!raw) raw = '380000000000';
