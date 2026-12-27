@@ -502,18 +502,20 @@
     updatePcHeaderCounter();
 
     const loadingBanner = pcState.scraping ? `
-      <div class="scrape-job" style="padding:18px;text-align:center;margin-bottom:10px;border-color:#0066FF;">
-        <div style="font-weight:800;margin-bottom:6px;color:var(--black);">Парсинг магазинів + реальний аудит карток...</div>
-        <div style="font-size:0.78rem;color:var(--muted);">Шукаємо магазини до 2 000 товарів, перевіряємо фото/описи/характеристики та витягуємо TG / Viber / телефони (4–7 сек).</div>
+      <div class="pc-nfc-job open" style="padding:18px;text-align:center;margin-bottom:12px;">
+        <div style="font-weight:800;margin-bottom:6px;color:var(--black);">Парсинг магазинів + аудит карток...</div>
+        <div style="font-size:0.8rem;color:var(--muted);">Збираємо магазини до 2 000 товарів, перевіряємо картки та контакти (3–7 сек).</div>
       </div>` : '';
 
     if (!pcState.jobs.length) {
       container.innerHTML = loadingBanner + (pcState.scraping ? '' : `
         <div class="scrape-empty">
-          Поки немає збережених пошуків. Оберіть маркетплейс вище (Prom.ua, Rozetka, Епіцентр, Хорошоп, OLX/Shafa або Shopify), щоб знайти магазини до 2 000 товарів із реальним аудитом карток та контактами.
+          Поки немає збережених пошуків. Оберіть маркетплейс вище, щоб знайти магазини до 2 000 товарів із аудитом карток та контактами.
         </div>`);
       return;
     }
+
+    const crmSet = new Set((window.state?.crm || []).map(c => c.leadId));
 
     container.innerHTML = loadingBanner + pcState.jobs.map(job => {
       const isOpen = pcState.openJobs.has(job.id);
@@ -522,112 +524,127 @@
         bigl_ua: 'Bigl.ua',
         rozetka: 'Rozetka',
         epicentr: 'Епіцентр',
-        horoshop: 'Хорошоп / Сайти',
+        horoshop: 'Хорошоп',
         olx_shafa: 'OLX / Shafa',
-        wholesale_ua: 'Опт / Постачальники',
-        ua_stores: 'Укр. магазини',
-        shopify_global: 'Shopify / Захід'
+        wholesale_ua: 'Опт',
+        ua_stores: 'Укр. сайти',
+        shopify_global: 'Shopify / EU'
       };
       const srcLabel = sourceLabelMap[job.source] || job.source;
-      const skippedText = job.skippedGiants ? ` · Пропущено гігантів >2000: ${job.skippedGiants}` : '';
+      const items = Array.isArray(job.items) ? job.items : [];
+      const dateStr = formatDateShort(job.createdAt).split(',')[0];
+      const subParts = [srcLabel, dateStr];
+      if (job.skippedGiants) subParts.push(`Пропущено >2000: ${job.skippedGiants}`);
 
       let bodyHtml = '';
       if (isOpen) {
-        const catsHtml = PC_CLIENT_CATS.map(cat => {
-          const rows = (job.groups && job.groups[cat.key]) || [];
-          if (!rows.length) return '';
-          const catKey = `${job.id}:${cat.key}`;
-          const catOpen = pcState.openCats.has(catKey);
+        const cardsHtml = items.length ? items.map((st, idx) => {
+          const inCrm = crmSet.has('pcc-' + st.id);
+          const score = Number.isFinite(st.auditScore) ? st.auditScore : 7;
+          const skuLine = [
+            st.platform || srcLabel,
+            st.productCount !== null && st.productCount !== undefined ? `${st.productCount.toLocaleString('uk-UA')} товарів` : '',
+            st.region && st.region !== 'Україна' ? st.region : ''
+          ].filter(Boolean).join(' · ');
 
-          const cardsHtml = catOpen ? `
-            <div class="pc-store-cards-list">
-              ${rows.map((st, idx) => {
-                const contactBtns = [];
-                if (st.telegram) {
-                  const tgHandle = st.telegram.replace(/^@/, '');
-                  contactBtns.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="https://t.me/${pcEsc(tgHandle)}" target="_blank" rel="noopener">TG ${pcEsc(st.telegram)}</a>`);
-                }
-                if (st.viber) {
-                  const cleanV = st.viber.replace(/[^\d]/g, '');
-                  contactBtns.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?phone=${pcEsc(cleanV)}" target="_blank" rel="noopener">Viber</a>`);
-                }
-                if (st.phone) {
-                  contactBtns.push(`<a class="pc-contact-pill pc-contact-pill--tel" href="tel:${pcEsc(st.phone)}">${pcEsc(st.phone)}</a>`);
-                }
-                if (st.email) {
-                  contactBtns.push(`<a class="pc-contact-pill pc-contact-pill--mail" href="mailto:${pcEsc(st.email)}">${pcEsc(st.email)}</a>`);
-                }
-                if (st.instagram) {
-                  const igH = st.instagram.replace(/^@/, '');
-                  contactBtns.push(`<a class="pc-contact-pill" href="https://instagram.com/${pcEsc(igH)}" target="_blank" rel="noopener">IG ${pcEsc(st.instagram)}</a>`);
-                }
-                if (!st.telegram && !st.phone && !st.email) {
-                  const gSearch = 'https://www.google.com/search?q=' + encodeURIComponent(`"${st.name}" telegram OR instagram OR телефон`);
-                  contactBtns.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="${pcEsc(gSearch)}" target="_blank" rel="noopener">Знайти TG/ФОП ↗</a>`);
-                }
-                if (st.website) {
-                  contactBtns.push(`<a class="pc-contact-pill" href="${pcSafeUrl(st.website)}" target="_blank" rel="noopener">Сайт ↗</a>`);
-                }
-
-                const score = Number.isFinite(st.auditScore) ? st.auditScore : 7;
-                const scoreCls = score <= 5 ? 'pc-audit-badge--hot' : (score <= 7 ? 'pc-audit-badge--mid' : 'pc-audit-badge--ok');
-                const skuBadge = st.productCount !== null && st.productCount !== undefined
-                  ? `<span class="pc-sku-badge">${st.productCount.toLocaleString('uk-UA')} товарів${st.productCount <= 2000 ? ' ✓' : ''}</span>`
-                  : (st.productHint ? `<span class="pc-sku-badge" style="background:rgba(0,102,255,0.08);color:var(--muted);">${pcEsc(st.productHint)}</span>` : '');
-
-                return `
-                  <div class="pc-store-card">
-                    <div class="pc-store-card-top">
-                      <div style="min-width:0;flex:1;">
-                        <a class="pc-store-card-name" href="${pcSafeUrl(st.website) || '#'}" target="_blank" rel="noopener">${idx + 1}. ${pcEsc(st.name)} ↗</a>
-                        <div class="pc-store-card-meta">${pcEsc(st.platform)} · ${pcEsc(st.region || 'Україна')}</div>
-                        ${skuBadge}
-                      </div>
-                      <span class="pc-audit-badge ${scoreCls}" title="Оцінка якості карток товарів">${score}/10</span>
-                    </div>
-                    <div class="pc-store-card-defect">
-                      <span>${pcEsc(st.mainDefect || st.pain || '')}</span>
-                      ${st.sampleProductUrl ? ` · <a href="${pcSafeUrl(st.sampleProductUrl)}" target="_blank" rel="noopener" style="color:#0066FF;font-weight:700;text-decoration:none;">Товар ↗</a>` : ''}
-                    </div>
-                    <div class="pc-contact-pills" style="margin:8px 0;">${contactBtns.join('')}</div>
-                    <div class="pc-store-card-actions">
-                      <button type="button" class="btn btn--fill" data-pc-client-act="outreach" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}">Написати</button>
-                      <button type="button" class="btn btn--out" data-pc-client-act="deep-audit" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}">AI-Аудит</button>
-                      <button type="button" class="btn btn--out" data-pc-client-act="crm" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}">+ CRM</button>
-                    </div>
-                  </div>`;
-              }).join('')}
-            </div>` : '';
+          const contactRows = [];
+          if (st.sampleProductUrl) {
+            contactRows.push(`
+              <div class="pc-nfc-contact-row">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                <a href="${pcSafeUrl(st.sampleProductUrl)}" target="_blank" rel="noopener">Перевірена картка товару</a>
+              </div>`);
+          }
+          if (st.phone) {
+            const cleanV = (st.viber || st.phone).replace(/[^\d]/g, '');
+            contactRows.push(`
+              <div class="pc-nfc-contact-row">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                <a href="tel:${pcEsc(st.phone)}">${pcEsc(st.phone)}</a>
+                ${st.viber ? `<a class="pc-nfc-inline-tag" href="viber.html?phone=${pcEsc(cleanV)}" target="_blank" rel="noopener">Viber</a>` : ''}
+              </div>`);
+          }
+          if (st.telegram) {
+            contactRows.push(`
+              <div class="pc-nfc-contact-row">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                <a href="https://t.me/${pcEsc(st.telegram.replace(/^@/, ''))}" target="_blank" rel="noopener">${pcEsc(st.telegram)}</a>
+              </div>`);
+          }
+          if (st.instagram) {
+            contactRows.push(`
+              <div class="pc-nfc-contact-row">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                <a href="https://instagram.com/${pcEsc(st.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">${pcEsc(st.instagram)}</a>
+              </div>`);
+          }
+          if (st.email) {
+            contactRows.push(`
+              <div class="pc-nfc-contact-row">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                <a href="mailto:${pcEsc(st.email)}">${pcEsc(st.email)}</a>
+              </div>`);
+          }
+          if (!st.telegram && !st.phone && !st.email) {
+            const gSearch = 'https://www.google.com/search?q=' + encodeURIComponent(`"${st.name}" telegram OR instagram OR телефон`);
+            contactRows.push(`
+              <div class="pc-nfc-contact-row">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <a href="${pcEsc(gSearch)}" target="_blank" rel="noopener">Знайти TG / ФОП в Google</a>
+              </div>`);
+          }
 
           return `
-            <div class="scrape-cat">
-              <button type="button" class="scrape-cat-head" data-pc-toggle-cat="${pcEsc(catKey)}">
-                <span>${cat.label}</span>
-                <span class="scrape-cat-cnt">${rows.length}</span>
-              </button>
-              ${cardsHtml}
+            <div class="pc-nfc-venue-card">
+              <div class="pc-nfc-venue-head">
+                <a class="pc-nfc-venue-title" href="${pcSafeUrl(st.website) || '#'}" target="_blank" rel="noopener">
+                  <span class="pc-nfc-venue-num">#${idx + 1}</span>
+                  <span>${pcEsc(st.name)}</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#0066FF" stroke-width="2.2" style="flex-shrink:0;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                </a>
+                <span class="pc-nfc-score-pill">★ ${score}/10</span>
+              </div>
+
+              <div class="pc-nfc-venue-sub">${pcEsc(skuLine)}</div>
+              <div class="pc-nfc-venue-desc">${pcEsc(st.mainDefect || st.pain || '')}</div>
+
+              <div class="pc-nfc-contacts">${contactRows.join('')}</div>
+
+              <div class="pc-nfc-actions">
+                <button type="button" class="pc-nfc-pill-btn pc-nfc-pill-btn--blue" data-pc-client-act="outreach" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}">Написати</button>
+                <button type="button" class="pc-nfc-pill-btn pc-nfc-pill-btn--white" data-pc-client-act="deep-audit" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}">AI-Аудит</button>
+                <button type="button" class="pc-nfc-pill-btn pc-nfc-pill-btn--blue" data-pc-client-act="crm" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}">${inCrm ? 'CRM ✓' : 'CRM'}</button>
+              </div>
             </div>`;
-        }).join('');
+        }).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:0.84rem;">Магазини не знайдено. Спробуйте іншу нішу.</div>';
 
         bodyHtml = `
-          <div class="scrape-job-body">
-            ${catsHtml || '<div style="padding:12px;color:var(--muted);font-size:0.82rem;">Магазини не знайдено. Спробуйте іншу нішу або інший регіон.</div>'}
-            <div class="scrape-job-actions" style="display:flex;gap:8px;padding:10px 12px;flex-wrap:wrap;">
-              <button type="button" class="btn btn--out" data-pc-job-act="csv" data-job-id="${pcEsc(job.id)}" style="font-size:0.75rem;padding:8px 12px;">Експорт CSV</button>
-              <button type="button" class="btn btn--out" data-pc-job-act="delete" data-job-id="${pcEsc(job.id)}" style="font-size:0.75rem;padding:8px 12px;color:#EF4444;border-color:rgba(239,68,68,0.35);">Видалити</button>
-            </div>
+          <div class="pc-nfc-job-body">
+            ${cardsHtml}
+            ${items.length ? `
+              <div style="padding:4px 0 2px;">
+                <button type="button" class="btn btn--out btn--block" data-pc-job-act="csv" data-job-id="${pcEsc(job.id)}" style="font-size:0.78rem;padding:10px;border-radius:12px;font-weight:700;">Експорт CSV (${items.length})</button>
+              </div>` : ''}
           </div>`;
       }
 
       return `
-        <div class="scrape-job ${isOpen ? 'open' : ''}">
-          <button type="button" class="scrape-job-head" data-pc-toggle-job="${pcEsc(job.id)}">
-            <div>
-              <div style="font-weight:800;font-size:0.9rem;">${pcEsc(job.niche)} · ${pcEsc(srcLabel)}</div>
-              <div style="font-size:0.74rem;color:var(--muted);">${pcEsc(job.region)} · ${pcEsc(formatDateShort(job.createdAt))}${pcEsc(skippedText)}</div>
+        <div class="pc-nfc-job ${isOpen ? 'open' : ''}">
+          <div class="pc-nfc-job-head" data-pc-toggle-job="${pcEsc(job.id)}">
+            <div class="pc-nfc-job-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
             </div>
-            <span class="scrape-job-count">${job.total || 0}</span>
-          </button>
+            <div class="pc-nfc-job-info">
+              <div class="pc-nfc-job-title">${pcEsc(job.niche)}</div>
+              <div class="pc-nfc-job-sub">${pcEsc(subParts.join(' • '))}</div>
+              <span class="pc-nfc-job-badge">${pcEsc(srcLabel)}</span>
+            </div>
+            <div class="pc-nfc-job-right">
+              <span class="pc-nfc-job-count">${job.total || 0}</span>
+              <button type="button" class="pc-nfc-job-del" data-pc-job-act="delete" data-job-id="${pcEsc(job.id)}" title="Видалити">&times;</button>
+              <svg class="pc-nfc-job-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0066FF" stroke-width="2.4"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </div>
+          </div>
           ${bodyHtml}
         </div>`;
     }).join('');
@@ -636,12 +653,11 @@
   async function runPcClientSearch() {
     if (pcState.scraping) return;
     const niche = (document.getElementById('pcScrapeNicheInput')?.value || '').trim();
-    const rawRegion = (document.getElementById('pcScrapeRegionInput')?.value || '').trim();
     if (!niche) {
       pcToast('Введіть нішу товарів');
       return;
     }
-    const region = rawRegion || (pcState.selectedSource === 'shopify_global' ? 'USA' : 'Україна');
+    const region = pcState.selectedSource === 'shopify_global' ? 'USA' : 'Україна';
 
     pcCloseModal('modalPcScrape');
     pcState.scraping = true;
@@ -1299,26 +1315,11 @@
       pcToast('Текст скопійовано та додано в CRM ✓');
     });
 
-    // Client tables accordion & row actions
+    // Client cards accordion & row actions
     document.getElementById('pcScrapeJobsList')?.addEventListener('click', (e) => {
-      const toggleJob = e.target.closest('[data-pc-toggle-job]');
-      if (toggleJob) {
-        const jid = toggleJob.dataset.pcToggleJob;
-        if (pcState.openJobs.has(jid)) pcState.openJobs.delete(jid);
-        else pcState.openJobs.add(jid);
-        renderPcClientJobs();
-        return;
-      }
-      const toggleCat = e.target.closest('[data-pc-toggle-cat]');
-      if (toggleCat) {
-        const ck = toggleCat.dataset.pcToggleCat;
-        if (pcState.openCats.has(ck)) pcState.openCats.delete(ck);
-        else pcState.openCats.add(ck);
-        renderPcClientJobs();
-        return;
-      }
       const jobAct = e.target.closest('[data-pc-job-act]');
       if (jobAct) {
+        e.stopPropagation();
         const jid = jobAct.dataset.jobId;
         if (jobAct.dataset.pcJobAct === 'csv') exportPcJobCsv(jid);
         else if (jobAct.dataset.pcJobAct === 'delete') {
@@ -1327,6 +1328,14 @@
           renderPcClientJobs();
           pcToast('Пошук видалено');
         }
+        return;
+      }
+      const toggleJob = e.target.closest('[data-pc-toggle-job]');
+      if (toggleJob) {
+        const jid = toggleJob.dataset.pcToggleJob;
+        if (pcState.openJobs.has(jid)) pcState.openJobs.delete(jid);
+        else pcState.openJobs.add(jid);
+        renderPcClientJobs();
         return;
       }
       const cliAct = e.target.closest('[data-pc-client-act]');
