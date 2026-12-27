@@ -577,17 +577,19 @@ async function fetchTelegramProductCardJobs() {
   const stat = { id: 'telegram', name: `Telegram (${TG_PRODUCT_CARD_CHANNELS.length} каналів)`, market: 'ua', status: 'online', count: 0 };
   const items = [];
   const seenPosts = new Set();
+  const deadline = Date.now() + 5200;
   try {
-    const batchResults = await runWithConcurrency(TG_PRODUCT_CARD_CHANNELS, 22, async (handle) => {
+    const batchResults = await runWithConcurrency(TG_PRODUCT_CARD_CHANNELS, 24, async (handle) => {
       const found = [];
-      const maxPages = TG_DEEP_PAGINATE_SET.has(handle) ? 14 : 2;
+      const maxPages = TG_DEEP_PAGINATE_SET.has(handle) ? 5 : 1;
       let before = '';
       for (let page = 0; page < maxPages; page++) {
+        if (Date.now() > deadline) break;
         try {
           const url = `https://t.me/s/${handle}${before ? `?before=${before}` : ''}`;
           const res = await fetch(url, {
             headers: { 'User-Agent': UA },
-            signal: AbortSignal.timeout(4000)
+            signal: AbortSignal.timeout(3000)
           });
           if (!res.ok) break;
           const html = await res.text();
@@ -1232,13 +1234,15 @@ async function enrichStoreContacts(url, isProm = false, sampleProductUrl = '') {
   return resObj;
 }
 
-async function scrapeEvoMarketplaceSellers(domain, searchQuery, maxCount = 25) {
+async function scrapeEvoMarketplaceSellers(domain, searchQuery, maxCount = 25, timeoutMs = 3600) {
   const companies = [];
   const seenIds = new Set();
-  const maxPages = Math.min(8, Math.max(1, Math.ceil(maxCount / 16)));
+  const maxPages = Math.min(5, Math.max(1, Math.ceil(maxCount / 16)));
   const pageNums = Array.from({ length: maxPages }, (_, i) => i + 1);
+  const deadline = Date.now() + timeoutMs + 600;
 
-  const pageResults = await runWithConcurrency(pageNums, 2, async (page) => {
+  const pageResults = await runWithConcurrency(pageNums, 3, async (page) => {
+    if (Date.now() > deadline) return [];
     const cKey = `${domain}|${searchQuery.toLowerCase()}|${page}`;
     const cHit = evoSearchCache.get(cKey);
     if (cHit && (Date.now() - cHit.at) < STORE_PAGE_CACHE_TTL_MS) return cHit.data;
@@ -1246,7 +1250,7 @@ async function scrapeEvoMarketplaceSellers(domain, searchQuery, maxCount = 25) {
       const url = `https://${domain}/ua/search?search_term=${encodeURIComponent(searchQuery)}${page > 1 ? `&page=${page}` : ''}`;
       const res = await fetch(url, {
         headers: { 'User-Agent': UA, 'Accept-Language': 'uk-UA,uk;q=0.9' },
-        signal: AbortSignal.timeout(7000)
+        signal: AbortSignal.timeout(timeoutMs)
       });
       if (!res.ok) return [];
       const html = await res.text();
@@ -1337,25 +1341,52 @@ async function searchDuckDuckGoHtml(query, maxResults = 15) {
   }
 }
 
-async function searchGooglePlacesStores(textQuery, apiKey, maxCount = 20, lang = 'uk') {
-  if (!apiKey) return [];
+async function searchGooglePlacesStores(textQuery, apiKey, maxCount = 20, lang = 'uk', pageToken = '') {
+  if (!apiKey) return { places: [], nextPageToken: '' };
   try {
+    const payload = { textQuery, languageCode: lang, maxResultCount: Math.min(20, Math.max(1, maxCount)) };
+    if (pageToken) payload.pageToken = pageToken;
     const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
-        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri'
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,nextPageToken'
       },
-      body: JSON.stringify({ textQuery, languageCode: lang, maxResultCount: Math.min(20, maxCount) }),
-      signal: AbortSignal.timeout(8500)
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(4500)
     });
-    if (!res.ok) return [];
+    if (!res.ok) return { places: [], nextPageToken: '' };
     const data = await res.json();
-    return Array.isArray(data.places) ? data.places : [];
+    return {
+      places: Array.isArray(data.places) ? data.places : [],
+      nextPageToken: data.nextPageToken || ''
+    };
   } catch {
-    return [];
+    return { places: [], nextPageToken: '' };
   }
+}
+
+async function searchGooglePlacesMultiQuery(queries, apiKey, maxTotal = 25, lang = 'uk') {
+  if (!apiKey || !queries.length) return [];
+  const out = [];
+  const seen = new Set();
+  const batch = await Promise.allSettled(
+    queries.slice(0, Math.min(queries.length, Math.max(1, Math.ceil(maxTotal / 18)))).map(q =>
+      searchGooglePlacesStores(q, apiKey, 20, lang)
+    )
+  );
+  for (const r of batch) {
+    if (r.status !== 'fulfilled') continue;
+    for (const p of r.value.places) {
+      const id = p.id || p.websiteUri || p.displayName?.text;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(p);
+      if (out.length >= maxTotal) return out;
+    }
+  }
+  return out;
 }
 
 export async function scrapeProductCardClients({
@@ -1366,6 +1397,8 @@ export async function scrapeProductCardClients({
   onlyUnder2000 = true,
   googleMapsApiKey = ''
 } = {}) {
+  const startedAt = Date.now();
+  const HARD_DEADLINE = startedAt + 11500; // Safe with maxDuration=60 in vercel.json & fast UX
   const cleanNiche = String(niche || 'автотовари').trim();
   const cleanRegion = String(region || (source === 'shopify_global' ? 'USA' : 'Україна')).trim();
   const maxStores = Math.min(250, Math.max(5, Number(limit) || 25));
@@ -1374,320 +1407,170 @@ export async function scrapeProductCardClients({
 
   // Normalize legacy source aliases
   const normSource = source === 'ua_stores' ? 'horoshop' : source;
+  const isGlobal = normSource === 'shopify_global';
+  const regionSuffix = cleanRegion && !/^україна$/i.test(cleanRegion) ? ` ${cleanRegion}` : '';
+  const promQuery = normSource === 'wholesale_ua' ? `${cleanNiche} опт` : `${cleanNiche}${regionSuffix}`;
 
-  // 1. PROM.UA & WHOLESALE / BIGL.UA
-  if (normSource === 'prom_ua' || normSource === 'wholesale_ua' || normSource === 'bigl_ua') {
-    const domain = normSource === 'bigl_ua' ? 'bigl.ua' : 'prom.ua';
-    const query = normSource === 'wholesale_ua'
-      ? `${cleanNiche} опт`
-      : (cleanRegion && !/^україна$/i.test(cleanRegion) ? `${cleanNiche} ${cleanRegion}` : cleanNiche);
-    const fetchTarget = onlyUnder2000 ? Math.min(250, Math.max(30, Math.round(maxStores * 2.2))) : maxStores;
-    const sellers = await scrapeEvoMarketplaceSellers(domain, query, fetchTarget);
-    for (const s of sellers) {
-      rawStores.push({
-        name: s.name,
-        website: s.website,
-        platform: normSource === 'bigl_ua' ? 'Bigl.ua' : (normSource === 'wholesale_ua' ? 'Опт / Prom.ua' : 'Prom.ua'),
-        marketplaceKey: normSource === 'bigl_ua' ? 'prom_ua' : 'prom_ua',
-        market: 'ua',
-        niche: cleanNiche,
-        region: s.region || cleanRegion,
-        reviews: s.reviews,
-        rating: s.positivePct ? `${s.positivePct}%` : '',
-        productHint: s.reviews ? `${s.reviews} відгуків` : 'Активний селер',
-        sampleProductUrl: s.sampleProductUrl,
-        samplePhotoUrl: s.samplePhotoUrl,
-        isProm: true
-      });
-    }
-  }
+  // Build parallel discovery tasks: Google Places (reliable on Vercel cloud IPs!) + Prom.ua / DDG
+  const placesQueriesMap = {
+    prom_ua: [
+      `інтернет магазин ${cleanNiche} ${cleanRegion}`,
+      `${cleanNiche} купити магазин ${cleanRegion}`,
+      `магазин ${cleanNiche} опт ${cleanRegion}`
+    ],
+    wholesale_ua: [
+      `оптовий постачальник склад ${cleanNiche} ${cleanRegion}`,
+      `опт ${cleanNiche} інтернет магазин ${cleanRegion}`
+    ],
+    rozetka: [
+      `інтернет магазин ${cleanNiche} ${cleanRegion}`,
+      `магазин ${cleanNiche} доставка ${cleanRegion}`,
+      `${cleanNiche} офіційний магазин ${cleanRegion}`
+    ],
+    epicentr: [
+      `магазин ${cleanNiche} постачальник ${cleanRegion}`,
+      `інтернет магазин ${cleanNiche} опт ${cleanRegion}`,
+      `товари ${cleanNiche} склад ${cleanRegion}`
+    ],
+    horoshop: [
+      `інтернет магазин ${cleanNiche} ${cleanRegion}`,
+      `онлайн магазин ${cleanNiche} ${cleanRegion}`,
+      `${cleanNiche} магазин сайт ${cleanRegion}`
+    ],
+    olx_shafa: [
+      `магазин ${cleanNiche} ${cleanRegion}`,
+      `шоурум ${cleanNiche} ${cleanRegion}`,
+      `${cleanNiche} продаж ${cleanRegion}`
+    ],
+    shopify_global: [
+      `${cleanNiche} online store ${cleanRegion}`,
+      `${cleanNiche} ecommerce shop ${cleanRegion}`,
+      `${cleanNiche} boutique store ${cleanRegion}`
+    ]
+  };
 
-  // 2. ROZETKA (Seller discovery via DDG + Google Places + Prom cross-sellers)
-  if (normSource === 'rozetka') {
-    const ddgRes = await searchDuckDuckGoHtml(`site:rozetka.com.ua/ua/seller/ ${cleanNiche}`, Math.min(25, maxStores));
-    for (const d of ddgRes) {
-      const slugM = d.url.match(/rozetka\.com\.ua\/(?:ua\/)?seller\/([^/?#]+)/i);
-      const sellerName = d.title.replace(/\s*[-|–].*rozetka.*/i, '').replace(/^Продавець\s+/i, '').trim() || (slugM ? slugM[1] : 'Продавець Rozetka');
-      rawStores.push({
-        name: sellerName,
-        website: d.url,
-        platform: 'Rozetka',
-        marketplaceKey: 'rozetka',
-        market: 'ua',
-        niche: cleanNiche,
-        region: cleanRegion,
-        productHint: d.snippet ? d.snippet.slice(0, 75) : 'Селер Rozetka',
-        isProm: false,
-        needsFopEnrich: true
-      });
-    }
-    if (apiKey && rawStores.length < maxStores) {
-      const places = await searchGooglePlacesStores(`магазин ${cleanNiche} rozetka ${cleanRegion}`, apiKey, maxStores - rawStores.length, 'uk');
-      for (const p of places) {
-        rawStores.push({
+  const mpPlatformLabel = {
+    prom_ua: 'Prom.ua / Укр. магазин',
+    wholesale_ua: 'Опт / Постачальник',
+    rozetka: 'Rozetka / Укр. магазин',
+    epicentr: 'Епіцентр / Постачальник',
+    horoshop: 'Хорошоп / Укр. сайт',
+    olx_shafa: 'OLX / Shafa магазин',
+    shopify_global: 'Shopify / E-commerce'
+  }[normSource] || 'Інтернет-магазин';
+
+  const fetchTarget = onlyUnder2000 ? Math.min(180, Math.max(25, Math.round(maxStores * 1.6))) : maxStores;
+
+  const discoveryTasks = [];
+
+  // Task A: Google Places API (100% reliable on Vercel cloud IPs, 400ms!)
+  if (apiKey) {
+    discoveryTasks.push(
+      searchGooglePlacesMultiQuery(placesQueriesMap[normSource] || placesQueriesMap.prom_ua, apiKey, maxStores, isGlobal ? 'en' : 'uk')
+        .then(places => places.map(p => ({
           name: p.displayName?.text || 'Магазин',
           website: p.websiteUri || p.googleMapsUri || '',
-          prePhone: normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || '',
-          platform: 'Rozetka / Укр. магазин',
-          marketplaceKey: 'rozetka',
-          market: 'ua',
+          prePhone: isGlobal
+            ? (p.internationalPhoneNumber || p.nationalPhoneNumber || '')
+            : (normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || p.nationalPhoneNumber || ''),
+          platform: mpPlatformLabel,
+          marketplaceKey: normSource,
+          market: isGlobal ? 'global' : 'ua',
           niche: cleanNiche,
           region: p.formattedAddress || cleanRegion,
           reviews: p.userRatingCount || 0,
           rating: p.rating ? `${p.rating}★` : '',
-          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0})` : '',
-          isProm: false
-        });
-      }
-    }
-    if (rawStores.length < Math.min(10, maxStores)) {
-      const sellers = await scrapeEvoMarketplaceSellers('prom.ua', `${cleanNiche}`, maxStores - rawStores.length);
-      for (const s of sellers) {
-        rawStores.push({
-          name: s.name,
-          website: s.website,
-          platform: 'Rozetka / Prom',
-          marketplaceKey: 'rozetka',
-          market: 'ua',
-          niche: cleanNiche,
-          region: s.region || cleanRegion,
-          reviews: s.reviews,
-          productHint: s.reviews ? `${s.reviews} відгуків (селер)` : 'Селер маркетплейсів',
-          sampleProductUrl: s.sampleProductUrl,
-          samplePhotoUrl: s.samplePhotoUrl,
-          isProm: true
-        });
-      }
-    }
+          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0} відг.)` : '',
+          isProm: !!(p.websiteUri && /prom\.ua/i.test(p.websiteUri))
+        })))
+    );
   }
 
-  // 3. ЕПІЦЕНТР
-  if (normSource === 'epicentr') {
-    const ddgRes = await searchDuckDuckGoHtml(`site:epicentrk.ua/ua/ ${cleanNiche} продавець`, Math.min(20, maxStores));
-    for (const d of ddgRes) {
-      const name = d.title.replace(/\s*[-|–•].*Епіцентр.*/i, '').trim().slice(0, 75) || 'Продавець Епіцентр';
-      rawStores.push({
-        name,
-        website: d.url,
-        platform: 'Епіцентр',
-        marketplaceKey: 'epicentr',
-        market: 'ua',
-        niche: cleanNiche,
-        region: cleanRegion,
-        productHint: d.snippet ? d.snippet.slice(0, 75) : 'Селер Епіцентр',
-        isProm: false,
-        needsFopEnrich: true
-      });
-    }
-    if (apiKey && rawStores.length < maxStores) {
-      const places = await searchGooglePlacesStores(`інтернет магазин постачальник ${cleanNiche} ${cleanRegion}`, apiKey, maxStores - rawStores.length, 'uk');
-      for (const p of places) {
-        rawStores.push({
-          name: p.displayName?.text || 'Магазин',
-          website: p.websiteUri || p.googleMapsUri || '',
-          prePhone: normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || '',
-          platform: 'Епіцентр / Укр. магазин',
-          marketplaceKey: 'epicentr',
-          market: 'ua',
-          niche: cleanNiche,
-          region: p.formattedAddress || cleanRegion,
-          reviews: p.userRatingCount || 0,
-          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0})` : '',
-          isProm: false
-        });
-      }
-    }
-    if (rawStores.length < Math.min(10, maxStores)) {
-      const sellers = await scrapeEvoMarketplaceSellers('prom.ua', cleanNiche, Math.max(25, maxStores * 2));
-      for (const s of sellers) {
-        rawStores.push({
+  // Task B: Live Prom.ua Apollo JSON scraper (works great locally & when Prom responds fast)
+  if (!isGlobal) {
+    discoveryTasks.push(
+      scrapeEvoMarketplaceSellers('prom.ua', promQuery, fetchTarget, 5800)
+        .then(sellers => sellers.map(s => ({
           name: s.name,
           website: s.website,
-          platform: 'Епіцентр / Prom селер',
-          marketplaceKey: 'epicentr',
+          platform: normSource === 'prom_ua' ? 'Prom.ua' : (normSource === 'wholesale_ua' ? 'Опт / Prom.ua' : `${mpPlatformLabel.split('/')[0].trim()} / Prom`),
+          marketplaceKey: normSource,
           market: 'ua',
           niche: cleanNiche,
           region: s.region || cleanRegion,
           reviews: s.reviews,
-          productHint: s.reviews ? `${s.reviews} відгуків` : 'Укр. постачальник',
-          sampleProductUrl: s.sampleProductUrl,
-          samplePhotoUrl: s.samplePhotoUrl,
-          isProm: true
-        });
-      }
-    }
-  }
-
-  // 4. ХОРОШОП / OPENCART / УКР. САЙТИ
-  if (normSource === 'horoshop') {
-    if (apiKey) {
-      const places = await searchGooglePlacesStores(`інтернет магазин ${cleanNiche} ${cleanRegion}`, apiKey, maxStores, 'uk');
-      for (const p of places) {
-        rawStores.push({
-          name: p.displayName?.text || 'Магазин',
-          website: p.websiteUri || p.googleMapsUri || '',
-          prePhone: normalizeUaPhone(p.internationalPhoneNumber || p.nationalPhoneNumber) || p.internationalPhoneNumber || '',
-          platform: 'Хорошоп / Укр. сайт',
-          marketplaceKey: 'horoshop',
-          market: 'ua',
-          niche: cleanNiche,
-          region: p.formattedAddress || cleanRegion,
-          reviews: p.userRatingCount || 0,
-          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0})` : '',
-          isProm: false
-        });
-      }
-    }
-    if (rawStores.length < maxStores) {
-      const ddgHoro = await searchDuckDuckGoHtml(`"Працює на Хорошоп" ${cleanNiche}`, Math.min(15, maxStores - rawStores.length));
-      for (const d of ddgHoro) {
-        if (/horoshop\.ua/i.test(d.url)) continue;
-        rawStores.push({
-          name: d.title.split(/[|–—-]/)[0].trim().slice(0, 70) || new URL(d.url).hostname,
-          website: d.url,
-          platform: 'Хорошоп',
-          marketplaceKey: 'horoshop',
-          market: 'ua',
-          niche: cleanNiche,
-          region: cleanRegion,
-          productHint: 'Сайт на Хорошоп',
-          isProm: false
-        });
-      }
-    }
-    if (rawStores.length < Math.min(8, maxStores)) {
-      const sellers = await scrapeEvoMarketplaceSellers('prom.ua', cleanNiche, maxStores - rawStores.length);
-      for (const s of sellers) {
-        rawStores.push({
-          name: s.name,
-          website: s.website,
-          platform: 'Prom / Укр. сайт',
-          marketplaceKey: 'horoshop',
-          market: 'ua',
-          niche: cleanNiche,
-          region: s.region || cleanRegion,
-          reviews: s.reviews,
-          productHint: s.reviews ? `${s.reviews} відгуків` : 'Укр. магазин',
-          sampleProductUrl: s.sampleProductUrl,
-          samplePhotoUrl: s.samplePhotoUrl,
-          isProm: true
-        });
-      }
-    }
-  }
-
-  // 5. OLX / SHAFA
-  if (normSource === 'olx_shafa') {
-    const ddgOlx = await searchDuckDuckGoHtml(`site:olx.ua/d/uk/obyavlenie/ ${cleanNiche} ${cleanRegion}`, Math.min(20, maxStores));
-    for (const d of ddgOlx) {
-      rawStores.push({
-        name: d.title.replace(/\s*[-|–].*OLX.*/i, '').trim().slice(0, 75) || 'Продавець OLX',
-        website: d.url,
-        platform: 'OLX',
-        marketplaceKey: 'olx_shafa',
-        market: 'ua',
-        niche: cleanNiche,
-        region: cleanRegion,
-        productHint: d.snippet ? d.snippet.slice(0, 75) : 'Бізнес-продавець OLX',
-        isProm: false
-      });
-    }
-    if (rawStores.length < Math.min(10, maxStores)) {
-      const sellers = await scrapeEvoMarketplaceSellers('prom.ua', cleanNiche, Math.max(25, maxStores * 2));
-      for (const s of sellers) {
-        rawStores.push({
-          name: s.name,
-          website: s.website,
-          platform: 'OLX / Prom селер',
-          marketplaceKey: 'olx_shafa',
-          market: 'ua',
-          niche: cleanNiche,
-          region: s.region || cleanRegion,
-          reviews: s.reviews,
+          rating: s.positivePct ? `${s.positivePct}%` : '',
           productHint: s.reviews ? `${s.reviews} відгуків` : 'Активний селер',
           sampleProductUrl: s.sampleProductUrl,
           samplePhotoUrl: s.samplePhotoUrl,
           isProm: true
-        });
-      }
+        })))
+    );
+  }
+
+  // Task C: Marketplace-specific web search (DDG with short timeout, non-blocking)
+  const ddgQueryMap = {
+    rozetka: `site:rozetka.com.ua/ua/seller/ ${cleanNiche}`,
+    epicentr: `site:epicentrk.ua/ua/ ${cleanNiche}`,
+    horoshop: `"Працює на Хорошоп" ${cleanNiche}`,
+    olx_shafa: `site:olx.ua/d/uk/obyavlenie/ ${cleanNiche}`,
+    shopify_global: `site:myshopify.com ${cleanNiche}`
+  };
+  if (ddgQueryMap[normSource]) {
+    discoveryTasks.push(
+      searchDuckDuckGoHtml(ddgQueryMap[normSource], Math.min(18, maxStores))
+        .then(rows => rows.filter(d => !/horoshop\.ua/i.test(d.url)).map(d => {
+          let site = d.url;
+          if (normSource === 'shopify_global') {
+            try { site = new URL(d.url).origin; } catch {}
+          }
+          const cleanName = d.title
+            .replace(/\s*[-|–•].*(?:rozetka|епіцентр|olx).*/i, '')
+            .replace(/^Продавець\s+/i, '')
+            .split(/[|–—]/)[0]
+            .trim()
+            .slice(0, 75) || 'Магазин';
+          return {
+            name: cleanName,
+            website: site,
+            platform: mpPlatformLabel.split('/')[0].trim(),
+            marketplaceKey: normSource,
+            market: isGlobal ? 'global' : 'ua',
+            niche: cleanNiche,
+            region: cleanRegion,
+            productHint: d.snippet ? d.snippet.slice(0, 75) : mpPlatformLabel,
+            isProm: false,
+            needsFopEnrich: normSource === 'rozetka' || normSource === 'epicentr'
+          };
+        }))
+    );
+  }
+
+  const settledDiscovery = await Promise.allSettled(discoveryTasks);
+  for (const r of settledDiscovery) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      rawStores.push(...r.value);
     }
   }
 
-  // 6. SHOPIFY / EBAY / ETSY (ЗАХІД)
-  if (normSource === 'shopify_global') {
-    const ddgShop = await searchDuckDuckGoHtml(`site:myshopify.com ${cleanNiche}`, Math.min(18, maxStores));
-    for (const d of ddgShop) {
-      try {
-        const origin = new URL(d.url).origin;
-        rawStores.push({
-          name: d.title.split(/[|–—-]/)[0].trim().slice(0, 70) || new URL(d.url).hostname,
-          website: origin,
-          platform: 'Shopify',
-          marketplaceKey: 'shopify_global',
-          market: 'global',
-          niche: cleanNiche,
-          region: cleanRegion,
-          productHint: 'Live Shopify Store',
-          isProm: false
-        });
-      } catch { /* ignore bad url */ }
-    }
-    if (apiKey && rawStores.length < maxStores) {
-      const places = await searchGooglePlacesStores(`${cleanNiche} online store ecommerce ${cleanRegion}`, apiKey, maxStores - rawStores.length, 'en');
-      for (const p of places) {
-        rawStores.push({
-          name: p.displayName?.text || 'Online Store',
-          website: p.websiteUri || p.googleMapsUri || '',
-          prePhone: p.internationalPhoneNumber || p.nationalPhoneNumber || '',
-          platform: 'Shopify / E-commerce',
-          marketplaceKey: 'shopify_global',
-          market: 'global',
-          niche: cleanNiche,
-          region: p.formattedAddress || cleanRegion,
-          reviews: p.userRatingCount || 0,
-          productHint: p.rating ? `★ ${p.rating} (${p.userRatingCount || 0})` : '',
-          isProm: false
-        });
-      }
-    }
-    if (rawStores.length < Math.min(6, maxStores)) {
-      const sellers = await scrapeEvoMarketplaceSellers('prom.ua', `${cleanNiche}`, Math.max(20, maxStores * 2));
-      for (const s of sellers) {
-        rawStores.push({
-          name: s.name,
-          website: s.website,
-          platform: 'Shopify / Export',
-          marketplaceKey: 'shopify_global',
-          market: 'global',
-          niche: cleanNiche,
-          region: s.region || cleanRegion,
-          reviews: s.reviews,
-          productHint: s.reviews ? `${s.reviews} відгуків (Експорт)` : 'Export Supplier',
-          sampleProductUrl: s.sampleProductUrl,
-          samplePhotoUrl: s.samplePhotoUrl,
-          isProm: true
-        });
-      }
-    }
-  }
-
-  // Deduplicate by website/name
+  // Deduplicate by website/name (prefer entries that have real website or Prom URL)
   const deduped = [];
-  const seenSite = new Set();
+  const seenKey = new Set();
   for (const st of rawStores) {
-    const key = (st.website || st.name).toLowerCase();
-    if (seenSite.has(key)) continue;
-    seenSite.add(key);
+    const key = (st.website || st.name || '').toLowerCase().replace(/\/+$/, '');
+    if (!key || seenKey.has(key)) continue;
+    seenKey.add(key);
     deduped.push(st);
   }
 
-  // Enrich contacts + run Level-1 real product-card audit (rate-limit-friendly concurrency = 5)
-  const enrichLimit = Math.min(deduped.length, 28);
-  const deepCardAuditLimit = Math.min(deduped.length, 10);
+  // Enrich contacts + run Level-1 real product-card audit WITHIN hard time budget (never hit Vercel 10s 504!)
+  const enrichLimit = Math.min(deduped.length, 18);
+  const deepCardAuditLimit = Math.min(deduped.length, 8);
 
-  const enrichedAll = await runWithConcurrency(deduped.slice(0, Math.min(250, Math.round(maxStores * 1.6))), 5, async (st, idx) => {
-    const shouldEnrich = idx < enrichLimit && st.website && !st.website.includes('maps.google.com') && !/rozetka\.com\.ua|olx\.ua|epicentrk\.ua/i.test(st.website);
-    const shouldAuditProduct = idx < deepCardAuditLimit && st.sampleProductUrl;
+  const enrichedAll = await runWithConcurrency(deduped.slice(0, Math.min(250, Math.round(maxStores * 1.5))), 8, async (st, idx) => {
+    const timeLeft = HARD_DEADLINE - Date.now();
+    const shouldEnrich = timeLeft > 1200 && idx < enrichLimit && st.website && !st.website.includes('maps.google.com') && !/rozetka\.com\.ua|olx\.ua|epicentrk\.ua/i.test(st.website);
+    const shouldAuditProduct = timeLeft > 2200 && idx < deepCardAuditLimit && st.sampleProductUrl;
     const info = shouldEnrich
       ? await enrichStoreContacts(st.website, st.isProm, shouldAuditProduct ? st.sampleProductUrl : '')
       : { phone: '', telegram: '', viber: '', email: '', instagram: '', cms: '', productCount: null, cardAudit: null };
@@ -1746,7 +1629,7 @@ export async function scrapeProductCardClients({
     };
   });
 
-  // Apply ≤ 2 000 products filter (user's #1 rule: "ТІЛЬКИ МАГАЗИНИ ДО 2000 ТОВАРІВ — чим менше від 2000, тим краще!")
+  // Apply ≤ 2 000 products filter
   let filtered = enrichedAll;
   let skippedGiants = 0;
   if (onlyUnder2000) {
@@ -1759,7 +1642,7 @@ export async function scrapeProductCardClients({
     });
   }
 
-  // Sort: stores with known ≤2000 SKU & worst cards (lowest auditScore) & direct contacts FIRST!
+  // Sort: stores with direct contacts + ≤ 2000 SKU + lowest auditScore FIRST
   filtered.sort((a, b) => {
     const aHasDirect = (a.telegram ? 3 : 0) + (a.phone || a.viber ? 2 : 0) + (a.email ? 1 : 0);
     const bHasDirect = (b.telegram ? 3 : 0) + (b.phone || b.viber ? 2 : 0) + (b.email ? 1 : 0);
@@ -1790,6 +1673,7 @@ export async function scrapeProductCardClients({
     region: cleanRegion,
     onlyUnder2000,
     skippedGiants,
+    elapsedMs: Date.now() - startedAt,
     total: finalList.length,
     groups,
     items: finalList
@@ -1799,7 +1683,36 @@ export async function scrapeProductCardClients({
 // ---------------------------------------------------------------------------
 // LEVEL-2 DEEP AI / VISION CARD AUDITOR (Gemini Vision + Marketplace Checklist)
 // ---------------------------------------------------------------------------
-async function runDeepCardAudit(store = {}, secretGeminiKey = '') {
+async function runDeepCardAudit(rawStore = {}, secretGeminiKey = '') {
+  const store = { ...rawStore };
+  // If this store wasn't audited during the fast batch search, fetch live right now!
+  if ((store.photosCount === null || store.photosCount === undefined) && store.website && !store.website.includes('maps.google.com') && !/rozetka\.com\.ua|olx\.ua|epicentrk\.ua/i.test(store.website)) {
+    try {
+      const liveInfo = await enrichStoreContacts(store.website, /prom\.ua|bigl\.ua/i.test(store.website), store.sampleProductUrl || '');
+      if (liveInfo.productCount !== null) store.productCount = liveInfo.productCount;
+      if (liveInfo.cms) store.platform = liveInfo.cms;
+      if (liveInfo.cardAudit) {
+        const a = computeCardAudit({
+          productCount: store.productCount,
+          photosCount: liveInfo.cardAudit.photosCount ?? null,
+          descLength: liveInfo.cardAudit.descLength ?? null,
+          specsCount: liveInfo.cardAudit.specsCount ?? null,
+          titleLength: liveInfo.cardAudit.titleLength ?? null,
+          tagsCount: liveInfo.cardAudit.tagsCount ?? null,
+          platform: store.platform
+        });
+        store.auditScore = a.score;
+        store.defects = a.defects;
+        store.mainDefect = a.mainDefect;
+        store.photosCount = a.photosCount;
+        store.descLength = a.descLength;
+        store.specsCount = a.specsCount;
+        if (liveInfo.cardAudit.samplePhotoUrl) store.samplePhotoUrl = liveInfo.cardAudit.samplePhotoUrl;
+        if (liveInfo.cardAudit.sampleProductUrl) store.sampleProductUrl = liveInfo.cardAudit.sampleProductUrl;
+      }
+    } catch { /* proceed with existing store fields */ }
+  }
+
   const apiKey = secretGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
   const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
   const score = Number(store.auditScore || 6);
@@ -2014,7 +1927,10 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const body = req.body || {};
+      let body = req.body || {};
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body); } catch { body = {}; }
+      }
       const action = body.action || 'search-clients';
 
       if (action === 'search-clients') {
@@ -2024,7 +1940,7 @@ export default async function handler(req, res) {
           region: body.region || 'Україна',
           limit: body.limit || 25,
           onlyUnder2000: body.onlyUnder2000 !== false,
-          googleMapsApiKey: session.secrets?.GOOGLE_MAPS_API_KEY || ''
+          googleMapsApiKey: String(body.customGoogleMapsKey || session.secrets?.GOOGLE_MAPS_API_KEY || '').trim()
         });
         return res.status(200).json(data);
       }

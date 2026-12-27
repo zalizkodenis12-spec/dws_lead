@@ -6222,3 +6222,71 @@ body.dark-theme .nfc-outreach-bottom-btn {
   border-color: #0066FF;
   color: #ffffff;
 }
+
+/* Mobile-first Store Audit Cards inside Mode 2 accordions */
+.pc-store-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+.pc-store-card {
+  background: var(--card-bg, var(--white));
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.pc-store-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pc-store-card-name {
+  display: block;
+  font-family: var(--ffh);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--black);
+  text-decoration: none;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.pc-store-card-meta {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent, #0066FF);
+  margin-top: 2px;
+}
+
+.pc-store-card-defect {
+  margin-top: 7px;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: var(--muted);
+  background: var(--card-sub, rgba(0, 0, 0, 0.025));
+  border-radius: 9px;
+  padding: 7px 9px;
+}
+
+.pc-store-card-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.8fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pc-store-card-actions .btn {
+  padding: 9px 6px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  border-radius: 10px;
+  text-align: center;
+  justify-content: center;
+  white-space: nowrap;
+}
