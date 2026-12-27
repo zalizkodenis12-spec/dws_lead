@@ -97,7 +97,8 @@ function getSigningKey(req = null, explicitSecrets = null) {
   }
   const botTok = String(sec.TELEGRAM_BOT_TOKEN || '').trim();
   const master = String(process.env.MASTER_ACCESS_CODE || '').trim();
-  const seed = [botTok, master].filter(Boolean).join(':');
+  const member = String(process.env.MEMBER_ACCESS_CODE || '').trim();
+  const seed = [botTok, master, member].filter(Boolean).join(':');
   if (!seed) return null;
   return crypto.createHmac('sha256', 'dws-derived-auth-key-v1').update(seed).digest();
 }
