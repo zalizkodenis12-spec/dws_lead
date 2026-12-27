@@ -8,6 +8,137 @@
   'use strict';
 
   const PC_STORAGE_KEY = 'dws_pc_client_jobs_v1';
+  const PC_TEMPLATES_STORAGE_KEY = 'dws_pc_mp_templates_v1';
+
+  const PC_MP_META = {
+    prom_ua: { label: 'Prom.ua', safeNoLinks: false },
+    rozetka: { label: 'Rozetka', safeNoLinks: false },
+    epicentr: { label: 'Епіцентр', safeNoLinks: false },
+    horoshop: { label: 'Хорошоп / OpenCart / Сайти', safeNoLinks: false },
+    olx_shafa: { label: 'OLX / Shafa (без лінків)', safeNoLinks: true },
+    shopify_global: { label: 'Shopify / eBay / Etsy (EN)', safeNoLinks: false }
+  };
+
+  const DEFAULT_MP_TEMPLATES = {
+    prom_ua: [
+      'Привіт! Бачив ваш магазин «{NAME}» на Prom.ua — гарний асортимент. Помітив у картках {DEFECT}, через це товари втрачають покази у пошуку та фільтрах. Можемо безкоштовно оформити 5 тестових карток (фото, характеристики, SEO-опис), щоб ви глянули різницю. Скинете 5 артикулів на тест?',
+      'Доброго дня! Переглядав категорію на Prom.ua і натрапив на «{NAME}». Звернув увагу, що в частині карток {DEFECT}. Ми в DenisWeb Studio швидко допрацьовуємо і заливаємо картки під фільтри Prom та ProSale — у 3–5 разів швидше за ручне додавання. Зробимо 5 тестових позицій безкоштовно, цікаво?',
+      'Вітаю! Глянув ваш каталог «{NAME}» на Prom.ua. Видно, що магазин живий, але в картках {DEFECT} — це ріже конверсію в замовлення. Забираємо рутину по прайсах і наповненню під ключ. Готові безкоштовно переробити 5 ваших карток для прикладу — актуально зараз?',
+      'Привіт! Зайшов у ваш магазин «{NAME}» на Prom.ua. Якщо у вас висять незалиті прайси постачальників або не вистачає рук дооформити картки (помітив, що зараз {DEFECT}) — ми цим займаємось щодня. Можу безкоштовно зробити 5 карток на пробу, щоб оцінили якість.',
+      'Доброго дня! Бачу «{NAME}» на Prom.ua. Підкажіть, хто у вас зараз веде наповнення каталогу? Помітив у картках {DEFECT} — якщо це підтягнути, ProSale та органіка починають давати дешевші заявки. Можемо показати рівень на 5 безкоштовних тестових картках.',
+      'Вітаю! Аналізував нішу на Prom.ua і зайшов до «{NAME}». Асортимент класний, але через те, що в картках {DEFECT}, частина покупців не знаходить товари через фільтри. Допомагаємо селлерам швидко заливати та оновлювати каталоги. Скинете пару позицій на безкоштовний тест?',
+      'Привіт! Пишу по вашому магазину «{NAME}» на Prom.ua. Якщо плануєте розширювати асортимент чи оновлювати старі картки (бачив, що місцями {DEFECT}) — можемо взяти це на себе відрядно або під ключ. Перші 5 карток оформимо безкоштовно для оцінки якості.',
+      'Доброго дня! Переглянув «{NAME}» на Prom.ua — сподобався вибір, але звернув увагу, що в товарах {DEFECT}. Ми спеціалізуємось на швидкому наповненні Prom-магазинів: чисті фото, всі характеристики, ключові запити. Хочете, зробимо 5 тестових карток сьогодні безкоштовно?',
+      'Вітаю! Бачив ваш магазин «{NAME}» на Prom.ua. Часто у власників просто не вистачає часу доводити до ідеалу кожну позицію — помітив у вас {DEFECT}. Можемо повністю закрити наповнення нових товарів і правку старих. Готові почати з 5 безкоштовних тестових карток?',
+      'Привіт! Глянув «{NAME}» на Prom.ua. Є ідея, як швидко підняти видимість ваших карток у каталозі — зараз там {DEFECT}, а це напряму впливає на рейтинг картки. Зробимо 5 тестових товарів безкоштовно, щоб ви самі побачили результат. Підходить такий формат?'
+    ],
+    rozetka: [
+      'Вітаю! Бачив ваш магазин «{NAME}» на Rozetka — класні товари, але звернув увагу на {DEFECT}. На Rozetka фільтри і модерація дуже вимогливі до характеристик та фото. Ми професійно готуємо й заливаємо картки та YML-фіди під стандарти Rozetka. Зробимо 5 тестових карток безкоштовно — актуально?',
+      'Доброго дня! Пишу по вашому магазину «{NAME}» на Rozetka. Якщо потрібно швидко додати нові позиції, пройти модерацію без відмов і виправити {DEFECT} — наша команда бере всю рутину на себе (білий фон, характеристики, SEO-описи). Готові зробити 5 карток безкоштовно на тест.',
+      'Привіт! Переглядав селлерів на Rozetka і зайшов у «{NAME}». Помітив, що в картках {DEFECT} — через це товари часто губляться у видачі Rozetka. Допомагаємо магазинам швидко масштабувати каталог і оновлювати прайси. Скинете 5 артикулів на безкоштовний тест?',
+      'Вітаю! Бачу ваш магазин «{NAME}» активно продає на Rozetka. Підкажіть, чи актуальна зараз допомога з наповненням новинок або доопрацюванням карток (помітив {DEFECT})? Працюємо строго по гайдлайнах Rozetka, можемо показати якість на 5 безкоштовних позиціях.',
+      'Доброго дня! Глянув «{NAME}» на Rozetka. Знаю, скільки часу зʼїдає підготовка фото на білому фоні, заповнення всіх параметрів під фільтри та проходження модерації (бачив у вас {DEFECT}). Забираємо це під ключ. Хочете, безкоштовно зробимо 5 тестових карток?',
+      'Привіт! Зацікавив ваш магазин «{NAME}» на Rozetka. Якщо у вас накопичились прайси постачальників, які треба перетворити на готові картки для Rozetka без помилок модерації (і підтягнути {DEFECT}) — ми це робимо в рази швидше за ручну роботу. Перші 5 карток — безкоштовно.',
+      'Вітаю! Аналізував вашу категорію на Rozetka і зайшов до «{NAME}». У картках помітив {DEFECT}, а на Rozetka це напряму ріже трафік із бічних фільтрів. Можемо оперативно дооформити каталог або залити новинки. Скинете пару товарів на безкоштовний приклад?',
+      'Доброго дня! Пишу власнику «{NAME}» на Rozetka. Спеціалізуємось на контент-супроводі селлерів Rozetka: чисті фото без водяних знаків, повні характеристики, XML/YML-прайси. Звернув увагу на {DEFECT} у ваших картках — готові безкоштовно переробити 5 штук для прикладу.',
+      'Привіт! Глянув ваші товари «{NAME}» на Rozetka — гарна ніша, але {DEFECT} забирає частину замовлень у конкурентів. Можемо працювати відрядно за картку або вести наповнення постійно. Давайте безкоштовно оформимо 5 тестових позицій, щоб оцінили рівень?',
+      'Вітаю! Бачив магазин «{NAME}» на Rozetka. Якщо хочете швидко розширити асортимент на маркетплейсі без найму штатного контентника і закрити питання по {DEFECT} — напишіть, зробимо 5 тестових карток під стандарти Rozetka безкоштовно вже сьогодні.'
+    ],
+    epicentr: [
+      'Вітаю! Бачив ваш магазин «{NAME}» на Епіцентрі. На цьому майданчику дуже жорсткі вимоги до фото, характеристик і структури опису — помітив у картках {DEFECT}. Ми готуємо й заливаємо картки строго під модерацію ЕпіцентрК. Зробимо 5 тестових позицій безкоштовно — актуально?',
+      'Доброго дня! Переглядав каталог на Епіцентрі і звернув увагу на «{NAME}». Якщо потрібно швидко залити новий асортимент або доопрацювати старі картки (бачив {DEFECT}) без зайвої рутини — можемо взяти це на себе. Готові показати якість на 5 безкоштовних картках.',
+      'Привіт! Пишу по вашому магазину «{NAME}» на маркетплейсі Епіцентр. Часто у постачальників висять сотні позицій у прайсах, які роками не доходять до публікації (а в наявних буває {DEFECT}). Ми переводимо прайси в готові картки під Епіцентр у 4–5 разів швидше. Скинете 5 товарів на безкоштовний тест?',
+      'Вітаю! Глянув «{NAME}» на Епіцентрі — класна ніша. Помітив {DEFECT}, через що частина товарів може недоотримувати трафік із фільтрів. Допомагаємо селлерам із чистими фото, характеристиками та фід-вигрузками. Хочете, безкоштовно оформимо 5 карток для прикладу?',
+      'Доброго дня! Бачу «{NAME}» продає на Епіцентрі. Підкажіть, чи потрібна зараз допомога з наповненням і підготовкою карток товарів (звернув увагу на {DEFECT})? Працюємо швидко, з перевіркою якості — перші 5 карток зробимо безкоштовно.',
+      'Привіт! Аналізував вашу категорію на Епіцентрі і зайшов до «{NAME}». Знаю, як довго модерація завертає картки через дрібниці на кшталт {DEFECT}. Забираємо підготовку контенту та імпорт прайсів під ключ. Готові до швидкого безкоштовного тесту на 5 позиціях?',
+      'Вітаю! Переглянув ваші товари «{NAME}» на Епіцентрі. Якщо плануєте масштабувати кількість SKU або оновлювати описи й фото (помітив {DEFECT}) — можемо закрити це відрядно без роздування штату. Зробимо 5 тестових карток сьогодні безкоштовно.',
+      'Доброго дня! Пишу по каталогу «{NAME}» на Епіцентрі. Спеціалізуємось на контент-наповненні великих і середніх магазинів: характеристики під кожен фільтр, якісні фото, грамотні описи. Помітив у вас {DEFECT} — дайте 5 артикулів, покажемо різницю безкоштовно.',
+      'Привіт! Бачив ваш бренд «{NAME}» на Епіцентрі. Якщо не вистачає рук на рутинне додавання товарів і правку карток (зараз видно {DEFECT}) — ми в DenisWeb Studio закриваємо це швидко і під ключ. Скинете пару посилань на безкоштовний тест?',
+      'Вітаю! Глянув «{NAME}» на Епіцентрі — сильний асортимент, але {DEFECT} стримує конверсію. Можемо безкоштовно переробити 5 ваших карток під ідеал Епіцентру, щоб ви оцінили наш підхід. Цікаво глянути приклад?'
+    ],
+    horoshop: [
+      'Привіт! Зайшов на ваш інтернет-магазин «{NAME}» — дуже приємний сайт. Помітив на картках {DEFECT}, через це частина товарів втрачає трафік із Google та фільтрів сайту. Можемо безкоштовно оформити 5 тестових карток (чисті фото, характеристики, SEO-опис), щоб ви оцінили якість. Скинете 5 позицій?',
+      'Доброго дня! Переглядав ваш сайт «{NAME}». Якщо у вас регулярно приходять нові прайси від постачальників і не вистачає часу вручну переносити товари (плюс помітив {DEFECT}) — ми забираємо наповнення сайту повністю на себе. Перші 5 карток зробимо безкоштовно для тесту.',
+      'Вітаю! Бачив ваш магазин «{NAME}». Працюємо з Хорошоп, OpenCart та WooCommerce — швидко заливаємо товари з прайсів або за списком артикулів, заповнюємо всі фільтри та прибираємо {DEFECT}. Готові безкоштовно зробити 5 тестових карток прямо сьогодні — актуально?',
+      'Привіт! Глянув ваш каталог на сайті «{NAME}». Асортимент крутий, але в картках {DEFECT} — якщо це допрацювати, росте і SEO-трафік, і конверсія з реклами. Допомагаємо магазинам без найму штатного контентника. Давайте покажемо рівень на 5 безкоштовних картках?',
+      'Доброго дня! Пишу власнику інтернет-магазину «{NAME}». Підкажіть, чи актуальна зараз допомога з наповненням каталогу та оновленням карток (звернув увагу на {DEFECT})? Робимо в 3–5 разів швидше за ручне введення, даємо 5 тестових карток безкоштовно.',
+      'Вітаю! Зайшов до «{NAME}» — гарний магазин. Часто буває, що товари від постачальників лежать у таблицях, бо нікому їх красиво оформити, а на сайті лишається {DEFECT}. Беремо все під ключ: фото без водяних знаків, характеристики, SEO. Цікаво протестувати на 5 позиціях безкоштовно?',
+      'Привіт! Переглянув ваш інтернет-магазин «{NAME}». Помітив у товарах {DEFECT}. Ми спеціалізуємось на наповненні українських інтернет-магазинів (Хорошоп, OpenCart, Prom) — можемо працювати відрядно за картку або вести новинки щомісяця. Скинете 5 артикулів на безкоштовний тест?',
+      'Доброго дня! Бачив сайт «{NAME}». Якщо плануєте розширювати каталог або готуєте вигрузку на Rozetka/Prom (і треба прибрати {DEFECT}) — допоможемо швидко навести лад у картках. Зробимо 5 тестових товарів безкоштовно, щоб ви побачили нашу якість.',
+      'Вітаю! Глянув «{NAME}» — сподобався ваш асортимент. Звернув увагу, що в картках {DEFECT}, а це напряму впливає на фільтри та довіру покупця. Готові безкоштовно переробити 5 карток на вибір, щоб ви оцінили різницю. Підходить?',
+      'Привіт! Пишу по каталогу вашого магазину «{NAME}». Допомагаємо власникам інтернет-магазинів позбутися рутини з додаванням товарів і виправити {DEFECT}. Можу безкоштовно оформити 5 тестових позицій уже сьогодні — надішлете пару прикладів?'
+    ],
+    olx_shafa: [
+      'Вітаю! Бачив ваші оголошення «{NAME}» — гарний вибір товарів. Маю пропозицію, як швидко розширити кількість оголошень та покращити їхнє оформлення без рутини. Підкажіть, чи актуально зараз обговорити?',
+      'Доброго дня! Переглядав ваш каталог «{NAME}». Підкажіть, ви самі зараз займаєтесь додаванням нових позицій та оновленням описів чи користуєтесь допомогою? Є варіант заощадити вам купу часу.',
+      'Привіт! Сподобався ваш асортимент «{NAME}». Допомагаю магазинам швидко оформлювати та публікувати великі обсяги товарних карток з якісними описами й фото. Чи цікаво подивитися приклад на кількох ваших позиціях безкоштовно?',
+      'Вітаю! Глянув ваші товари «{NAME}». Помітив, що частину оголошень можна сильно підтягнути по фото та опису, щоб отримувати більше переглядів і заявок. Якщо цікаво — розкажу детальніше.',
+      'Доброго дня! Пишу по вашому магазину «{NAME}». Спеціалізуюся на швидкому наповненні та оновленні каталогів для продавців. Якщо у вас буває багато новинок і не вистачає рук усе публікувати — чи актуально поспілкуватися?',
+      'Привіт! Бачив ваш профіль «{NAME}» — класна ніша. Допомагаю власникам магазинів переносити прайси та швидко викладати десятки й сотні товарів під ключ. Можу безкоштовно зробити кілька тестових карток для прикладу, цікаво?',
+      'Вітаю! Переглянув ваші позиції «{NAME}». Чи плануєте найближчим часом додавати нові товари або оновлювати старі оголошення? Можу взяти цю рутину на себе за дуже адекватною ціною за позицію.',
+      'Доброго дня! Зайшов у ваш магазин «{NAME}». Знаю, скільки часу забирає ручне додавання кожного товару, підбір фото та написання описів. Якщо потрібна надійна допомога з цим — напишіть, обговоримо умови.',
+      'Привіт! Глянув асортимент «{NAME}» — чудові товари. Можу допомогти швидко масштабувати ваш каталог і дооформити картки, щоб вони краще продавали. Чи зручно тут обговорити деталі?',
+      'Вітаю! Бачив ваші оголошення «{NAME}». Працюю з продавцями по наповненню та оптимізації карток товарів. Готовий безкоштовно показати якість на кількох ваших позиціях — якщо актуально, дайте знати.'
+    ],
+    shopify_global: [
+      'Hi {NAME} team! I came across your store and really liked your product lineup. I noticed {DEFECT} on a few listings — our team at DenisWeb Studio helps e-commerce stores scale catalogs fast with clean images, SEO copy, and structured attributes. Happy to prepare 5 free sample SKUs today so you can check the quality. Open to a quick test?',
+      'Hello {NAME}! Quick question — who currently handles adding new supplier products and updating your catalog? I noticed {DEFECT} on some items. We specialize in bulk Shopify/WooCommerce CSV imports and clean product listings 5x faster than manual entry. Want us to optimize 5 sample products for free?',
+      'Hi there! Saw {NAME} while researching your niche. Great products, though {DEFECT} might be costing you organic search visibility and conversions. We handle full product uploads, variants, tags, and SEO descriptions for growing stores. Can I send over 5 free upgraded product listings to show our quality?',
+      'Hey {NAME} team! If you have supplier sheets or new inventory waiting to be uploaded (and want to fix {DEFECT} across existing listings), DenisWeb Studio takes catalog management completely off your plate. Send 5 sample SKUs and we will prepare a free sample batch today.',
+      'Hi! I checked out {NAME} — awesome niche. Many store owners get stuck spending hours formatting variants, tags, and descriptions (noticed {DEFECT}). Our agency streamlines bulk product listing and catalog migration with strict QA. Interested in 5 free test listings?',
+      'Hello {NAME} team! Reaching out from DenisWeb Studio — we help e-commerce brands clean up and scale their product catalogs (noticed {DEFECT} on your store). Faster turnaround, zero formatting errors, better SEO structure. Would you like to see 5 free sample cards from your own catalog?',
+      'Hi! Loved browsing {NAME}. If you plan to add new collections or migrate supplier feeds soon — and want to upgrade {DEFECT} — we can handle 100 to 5,000+ SKUs seamlessly. Happy to do 5 products free of charge first so you can inspect the result.',
+      'Hey {NAME}! Quick note: I checked a couple of your product pages and saw {DEFECT}. Fixing specs, tags, and clean visuals usually lifts conversion quickly. We specialize in e-commerce product data entry and catalog optimization — open to a free 5-SKU test?',
+      'Hi {NAME} team! Do you ever fall behind uploading new products from vendors? We noticed {DEFECT} on a few pages and would love to show how fast our team can upgrade and expand your catalog. Send 5 links or SKUs for a free sample!',
+      'Hello! Came across {NAME} and noticed a quick win on your product pages ({DEFECT}). Our agency handles end-to-end product listing, CSV prep, and SEO copywriting for Shopify, eBay, and Etsy sellers. Open to trying 5 free sample products?'
+    ]
+  };
+
+  function loadPcTemplates() {
+    try {
+      const raw = localStorage.getItem(PC_TEMPLATES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          const merged = {};
+          for (const k of Object.keys(DEFAULT_MP_TEMPLATES)) {
+            merged[k] = Array.isArray(parsed[k]) && parsed[k].length === 10
+              ? parsed[k].map((t, i) => String(t || DEFAULT_MP_TEMPLATES[k][i]))
+              : DEFAULT_MP_TEMPLATES[k].slice();
+          }
+          return merged;
+        }
+      }
+    } catch {}
+    const copy = {};
+    for (const k of Object.keys(DEFAULT_MP_TEMPLATES)) copy[k] = DEFAULT_MP_TEMPLATES[k].slice();
+    return copy;
+  }
+
+  function savePcTemplates(tpls) {
+    try { localStorage.setItem(PC_TEMPLATES_STORAGE_KEY, JSON.stringify(tpls)); } catch {}
+    if (typeof syncAccountToServer === 'function') syncAccountToServer();
+  }
+
+  function resolveStoreMarketplaceKey(st) {
+    const k = st?.marketplaceKey || '';
+    if (DEFAULT_MP_TEMPLATES[k]) return k;
+    const p = String(st?.platform || '').toLowerCase();
+    if (p.includes('rozetka')) return 'rozetka';
+    if (p.includes('епіцентр') || p.includes('epicentr')) return 'epicentr';
+    if (p.includes('хорошоп') || p.includes('horoshop') || p.includes('opencart') || p.includes('woocommerce') || p.includes('сайт')) return 'horoshop';
+    if (p.includes('olx') || p.includes('shafa')) return 'olx_shafa';
+    if (p.includes('shopify') || p.includes('ebay') || p.includes('etsy') || st?.market === 'global') return 'shopify_global';
+    return 'prom_ua';
+  }
+
+  function renderTemplateText(rawTpl, store) {
+    const name = (store?.name || 'ваш магазин').replace(/[«»"]/g, '').trim();
+    const defect = store?.mainDefect || 'неповні характеристики та короткий опис';
+    return String(rawTpl || '')
+      .replace(/\{NAME\}/g, name)
+      .replace(/\{DEFECT\}/g, defect);
+  }
 
   const PC_PLATFORM_LABELS = {
     all: 'Платформи',
@@ -24,6 +155,11 @@
   };
 
   const PC_CLIENT_CATS = [
+    { key: 'hot_under_2k', label: 'Цільові ≤ 2 000 товарів (З контактами + аудит)' },
+    { key: 'medium_audit', label: 'Магазини під аудит / Email / IG' },
+    { key: 'marketplace_direct', label: 'Чат маркетплейсу / Пошук ФОП (Rozetka / Епіцентр / OLX)' },
+    { key: 'global_shopify', label: 'Західні Shopify / eBay / Etsy' },
+    // Backwards-compatible legacy keys for older saved searches
     { key: 'hot_stores', label: 'Гарячі магазини (TG / Viber / Тел)' },
     { key: 'catalog_growth', label: 'Магазини під розширення (Сайт / Email)' },
     { key: 'wholesale_b2b', label: 'Опт & Постачальники (Ретейнер)' },
@@ -50,6 +186,11 @@
     scraping: false,
     selectedSource: 'prom_ua',
     selectedLimit: 25,
+    onlyUnder2000: true,
+    templates: null,
+    editingTplMp: null,
+    activeStoreOutreach: null,
+    activeStoreTplIdx: 0,
     activeModalItem: null,
     activeModalIsClient: false,
     aiOfferGeneratedForId: null
@@ -351,8 +492,8 @@
     if (pcState.scraping) {
       container.innerHTML = `
         <div class="scrape-job" style="padding:18px;text-align:center;">
-          <div style="font-weight:800;margin-bottom:6px;">Шукаю реальні магазини та витягую контакти...</div>
-          <div style="font-size:0.8rem;color:var(--muted);">Збираємо телефони, Viber, Telegram, Email та Instagram. Зачекайте 5–10 сек.</div>
+          <div style="font-weight:800;margin-bottom:6px;">Парсинг магазинів + реальний аудит карток...</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Перевіряємо кількість товарів (≤ 2 000), фото, описи, характеристики та витягуємо TG / Viber / телефони. Зачекайте 6–14 сек.</div>
         </div>` + container.innerHTML;
       return;
     }
@@ -360,7 +501,7 @@
     if (!pcState.jobs.length) {
       container.innerHTML = `
         <div class="scrape-empty">
-          Поки немає збережених пошуків. Натисніть «Prom.ua / Укр.» або «Опт / Захід» вище, щоб зібрати таблицю магазинів із контактами (телефон, Telegram, Viber, Email).
+          Поки немає збережених пошуків. Оберіть маркетплейс вище (Prom.ua, Rozetka, Епіцентр, Хорошоп, OLX/Shafa або Shopify), щоб знайти магазини до 2 000 товарів із реальним аудитом карток та контактами.
         </div>`;
       return;
     }
@@ -369,11 +510,17 @@
       const isOpen = pcState.openJobs.has(job.id);
       const sourceLabelMap = {
         prom_ua: 'Prom.ua',
+        bigl_ua: 'Bigl.ua',
+        rozetka: 'Rozetka',
+        epicentr: 'Епіцентр',
+        horoshop: 'Хорошоп / Сайти',
+        olx_shafa: 'OLX / Shafa',
         wholesale_ua: 'Опт / Постачальники',
         ua_stores: 'Укр. магазини',
         shopify_global: 'Shopify / Захід'
       };
       const srcLabel = sourceLabelMap[job.source] || job.source;
+      const skippedText = job.skippedGiants ? ` · Пропущено гігантів >2000: ${job.skippedGiants}` : '';
 
       let bodyHtml = '';
       if (isOpen) {
@@ -389,9 +536,9 @@
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>МАГАЗИН</th>
+                    <th>МАГАЗИН / ТОВАРІВ</th>
+                    <th>АУДИТ КАРТОК (0–10)</th>
                     <th>КОНТАКТИ (КУДИ НАПИСАТИ)</th>
-                    <th>ПЛАТФОРМА</th>
                     <th>РЕГІОН</th>
                     <th>ДІЇ</th>
                   </tr>
@@ -417,24 +564,42 @@
                       const igH = st.instagram.replace(/^@/, '');
                       contactBtns.push(`<a class="pc-contact-pill" href="https://instagram.com/${pcEsc(igH)}" target="_blank" rel="noopener">IG ${pcEsc(st.instagram)}</a>`);
                     }
-                    if (!contactBtns.length && st.website) {
-                      contactBtns.push(`<a class="pc-contact-pill" href="${pcSafeUrl(st.website)}" target="_blank" rel="noopener">Сайт ↗</a>`);
+                    if (!st.telegram && !st.phone && !st.email) {
+                      const gSearch = 'https://www.google.com/search?q=' + encodeURIComponent(`"${st.name}" telegram OR instagram OR телефон`);
+                      contactBtns.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="${pcEsc(gSearch)}" target="_blank" rel="noopener">Знайти TG/ФОП ↗</a>`);
+                      if (st.website) {
+                        contactBtns.push(`<a class="pc-contact-pill" href="${pcSafeUrl(st.website)}" target="_blank" rel="noopener">Магазин ↗</a>`);
+                      }
                     }
+
+                    const score = Number.isFinite(st.auditScore) ? st.auditScore : 7;
+                    const scoreCls = score <= 5 ? 'pc-audit-badge--hot' : (score <= 7 ? 'pc-audit-badge--mid' : 'pc-audit-badge--ok');
+                    const skuBadge = st.productCount !== null && st.productCount !== undefined
+                      ? `<span class="pc-sku-badge">${st.productCount.toLocaleString('uk-UA')} тов.${st.productCount <= 2000 ? ' ✓' : ''}</span>`
+                      : (st.productHint ? `<div style="font-size:0.7rem;color:var(--muted);">${pcEsc(st.productHint)}</div>` : '');
 
                     return `
                       <tr>
                         <td>${idx + 1}</td>
-                        <td>
+                        <td style="white-space:normal;min-width:155px;max-width:210px;">
                           <strong><a href="${pcSafeUrl(st.website)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">${pcEsc(st.name)} ↗</a></strong>
-                          ${st.productHint ? `<div style="font-size:0.7rem;color:var(--muted);">${pcEsc(st.productHint)}</div>` : ''}
+                          <div style="font-size:0.7rem;color:var(--accent);font-weight:700;">${pcEsc(st.platform)}</div>
+                          ${skuBadge}
+                        </td>
+                        <td style="white-space:normal;min-width:170px;max-width:230px;">
+                          <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+                            <span class="pc-audit-badge ${scoreCls}">${score}/10</span>
+                            ${st.sampleProductUrl ? `<a href="${pcSafeUrl(st.sampleProductUrl)}" target="_blank" rel="noopener" style="font-size:0.7rem;font-weight:700;">Товар ↗</a>` : ''}
+                          </div>
+                          <div style="font-size:0.71rem;color:var(--muted);line-height:1.3;">${pcEsc(st.mainDefect || st.pain || '')}</div>
                         </td>
                         <td><div class="pc-contact-pills">${contactBtns.join('')}</div></td>
-                        <td style="font-weight:700;font-size:0.74rem;color:var(--accent);">${pcEsc(st.platform)}</td>
                         <td style="font-size:0.75rem;">${pcEsc(st.region || '—')}</td>
                         <td>
                           <div style="display:flex;gap:5px;flex-wrap:nowrap;">
-                            <button type="button" class="btn btn--fill" data-pc-client-act="ai-offer" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}" style="padding:5px 8px;font-size:0.7rem;font-weight:800;">AI-лист</button>
-                            <button type="button" class="btn btn--out" data-pc-client-act="crm" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}" style="padding:5px 8px;font-size:0.7rem;font-weight:800;">+ CRM</button>
+                            <button type="button" class="btn btn--fill" data-pc-client-act="outreach" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}" style="padding:6px 10px;font-size:0.72rem;font-weight:800;">Написати</button>
+                            <button type="button" class="btn btn--out" data-pc-client-act="deep-audit" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}" style="padding:6px 8px;font-size:0.7rem;font-weight:800;">AI-Аудит</button>
+                            <button type="button" class="btn btn--out" data-pc-client-act="crm" data-job-id="${pcEsc(job.id)}" data-item-id="${pcEsc(st.id)}" style="padding:6px 8px;font-size:0.7rem;font-weight:800;">+ CRM</button>
                           </div>
                         </td>
                       </tr>`;
@@ -468,7 +633,7 @@
           <button type="button" class="scrape-job-head" data-pc-toggle-job="${pcEsc(job.id)}">
             <div>
               <div style="font-weight:800;font-size:0.9rem;">${pcEsc(job.niche)} · ${pcEsc(srcLabel)}</div>
-              <div style="font-size:0.74rem;color:var(--muted);">${pcEsc(job.region)} · ${pcEsc(formatDateShort(job.createdAt))}</div>
+              <div style="font-size:0.74rem;color:var(--muted);">${pcEsc(job.region)} · ${pcEsc(formatDateShort(job.createdAt))}${pcEsc(skippedText)}</div>
             </div>
             <span class="scrape-job-count">${job.total || 0}</span>
           </button>
@@ -500,7 +665,8 @@
           source: pcState.selectedSource,
           niche,
           region,
-          limit: pcState.selectedLimit
+          limit: pcState.selectedLimit,
+          onlyUnder2000: pcState.onlyUnder2000
         })
       });
       const json = await res.json();
@@ -510,6 +676,8 @@
           source: json.source,
           niche: json.niche,
           region: json.region,
+          onlyUnder2000: json.onlyUnder2000 !== false,
+          skippedGiants: json.skippedGiants || 0,
           total: json.total || 0,
           groups: json.groups || {},
           items: json.items || [],
@@ -537,11 +705,11 @@
   function exportPcJobCsv(jobId) {
     const job = pcState.jobs.find(j => j.id === jobId);
     if (!job || !job.items?.length) return;
-    const header = ['Назва', 'Платформа', 'Телефон', 'Telegram', 'Viber', 'Email', 'Instagram', 'Регіон', 'Сайт', 'Причина'];
+    const header = ['Назва', 'Платформа', 'Товарів', 'Оцінка /10', 'Косяки карток', 'Телефон', 'Telegram', 'Viber', 'Email', 'Instagram', 'Регіон', 'Сайт', 'Тестовий товар'];
     const escCsv = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const lines = [header.map(escCsv).join(',')];
     for (const s of job.items) {
-      lines.push([s.name, s.platform, s.phone, s.telegram, s.viber, s.email, s.instagram, s.region, s.website, s.pain].map(escCsv).join(','));
+      lines.push([s.name, s.platform, s.productCount ?? '', s.auditScore ?? '', s.mainDefect || s.pain || '', s.phone, s.telegram, s.viber, s.email, s.instagram, s.region, s.website, s.sampleProductUrl || ''].map(escCsv).join(','));
     }
     const csvContent = '\uFEFF' + lines.join('\r\n');
     const fileName = `dws-cards-${job.niche.replace(/[^a-zа-яіїє0-9]+/gi, '_')}.csv`;
@@ -705,8 +873,186 @@
 
   window.openProductCardsTab = openProductCardsTab;
 
+  // -------------------------------------------------------------------------
+  // SETTINGS TEMPLATES MANAGER (6 MARKETPLACES × 10 VARIANTS)
+  // -------------------------------------------------------------------------
+  function openPcTemplatesModal(preselectMp = null) {
+    if (!pcState.templates) pcState.templates = loadPcTemplates();
+    if (preselectMp && DEFAULT_MP_TEMPLATES[preselectMp]) {
+      showPcTemplatesEditorForMp(preselectMp);
+    } else {
+      pcState.editingTplMp = null;
+      const listV = document.getElementById('pcTemplatesMpListView');
+      const editV = document.getElementById('pcTemplatesEditorView');
+      const foot = document.getElementById('pcTemplatesFooter');
+      const title = document.getElementById('pcTemplatesModalTitle');
+      if (listV) listV.style.display = 'block';
+      if (editV) editV.style.display = 'none';
+      if (foot) foot.style.display = 'none';
+      if (title) title.textContent = 'Шаблони розсилок (6 × 10)';
+    }
+    if (typeof openModal === 'function') openModal('modalPcTemplates');
+  }
+
+  function showPcTemplatesEditorForMp(mpKey) {
+    if (!pcState.templates) pcState.templates = loadPcTemplates();
+    pcState.editingTplMp = mpKey;
+    const listV = document.getElementById('pcTemplatesMpListView');
+    const editV = document.getElementById('pcTemplatesEditorView');
+    const foot = document.getElementById('pcTemplatesFooter');
+    const title = document.getElementById('pcTemplatesModalTitle');
+    const wrap = document.getElementById('pcTemplatesCardsContainer');
+
+    if (listV) listV.style.display = 'none';
+    if (editV) editV.style.display = 'block';
+    if (foot) foot.style.display = 'block';
+    if (title) title.textContent = PC_MP_META[mpKey]?.label || mpKey;
+
+    const arr = pcState.templates[mpKey] || DEFAULT_MP_TEMPLATES[mpKey] || [];
+    if (wrap) {
+      wrap.innerHTML = arr.map((txt, idx) => `
+        <div class="pc-tpl-card">
+          <div class="pc-tpl-card-head">Варіант ${idx + 1}:</div>
+          <textarea data-pc-tpl-idx="${idx}" rows="4">${pcEsc(txt)}</textarea>
+        </div>`).join('');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STORE OUTREACH & LEVEL-2 GEMINI VISION AUDIT MODAL
+  // -------------------------------------------------------------------------
+  function applyStoreTemplateVariant(idx) {
+    const st = pcState.activeStoreOutreach;
+    if (!st) return;
+    if (!pcState.templates) pcState.templates = loadPcTemplates();
+    const mpKey = resolveStoreMarketplaceKey(st);
+    const list = pcState.templates[mpKey] || DEFAULT_MP_TEMPLATES.prom_ua;
+    const safeIdx = ((idx % list.length) + list.length) % list.length;
+    pcState.activeStoreTplIdx = safeIdx;
+
+    const ta = document.getElementById('pcStoreOutreachText');
+    if (ta) ta.value = renderTemplateText(list[safeIdx], st);
+    document.querySelectorAll('#pcStoreTplPicker .pc-tpl-num-btn').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.tplIdx) === safeIdx);
+    });
+  }
+
+  function openPcStoreOutreachModal(store, autoRunDeepAudit = false) {
+    if (!store) return;
+    if (!pcState.templates) pcState.templates = loadPcTemplates();
+    pcState.activeStoreOutreach = store;
+
+    const titleEl = document.getElementById('pcStoreOutreachTitle');
+    const metaEl = document.getElementById('pcStoreOutreachMeta');
+    const scoreEl = document.getElementById('pcStoreAuditScoreBadge');
+    const descEl = document.getElementById('pcStoreAuditDesc');
+    const checkEl = document.getElementById('pcStoreAuditChecklist');
+    const photoWrap = document.getElementById('pcStorePhotoPreviewWrap');
+    const photoImg = document.getElementById('pcStorePhotoPreviewImg');
+    const prodLink = document.getElementById('pcStoreProductLink');
+    const pickerEl = document.getElementById('pcStoreTplPicker');
+    const contactsBar = document.getElementById('pcStoreContactsBar');
+
+    if (titleEl) titleEl.textContent = store.name || 'Магазин';
+    const skuTxt = store.productCount !== null && store.productCount !== undefined ? `${store.productCount.toLocaleString('uk-UA')} товарів` : 'Каталог';
+    if (metaEl) metaEl.textContent = `${store.platform || 'Маркетплейс'} · ${skuTxt} · ${store.region || 'Україна'}`;
+
+    const score = Number.isFinite(store.auditScore) ? store.auditScore : 7;
+    if (scoreEl) {
+      scoreEl.textContent = `${score}/10`;
+      scoreEl.className = 'pc-audit-badge ' + (score <= 5 ? 'pc-audit-badge--hot' : (score <= 7 ? 'pc-audit-badge--mid' : 'pc-audit-badge--ok'));
+    }
+    if (descEl) {
+      const parts = [];
+      if (store.photosCount !== null && store.photosCount !== undefined) parts.push(`Фото: ${store.photosCount} шт`);
+      if (store.descLength !== null && store.descLength !== undefined) parts.push(`Опис: ${store.descLength} симв.`);
+      if (store.specsCount !== null && store.specsCount !== undefined) parts.push(`Хар-к: ${store.specsCount}`);
+      const statsStr = parts.length ? ` (${parts.join(' · ')})` : '';
+      descEl.textContent = `Головний косяк: ${store.mainDefect || 'неповне заповнення карток'}${statsStr}.`;
+    }
+    if (checkEl) checkEl.innerHTML = '';
+
+    if (photoWrap && photoImg && prodLink) {
+      if (store.samplePhotoUrl || store.sampleProductUrl) {
+        photoWrap.style.display = 'flex';
+        photoImg.src = store.samplePhotoUrl || '';
+        photoImg.style.display = store.samplePhotoUrl ? 'block' : 'none';
+        prodLink.href = pcSafeUrl(store.sampleProductUrl || store.website) || '#';
+      } else {
+        photoWrap.style.display = 'none';
+      }
+    }
+
+    if (pickerEl) {
+      pickerEl.innerHTML = Array.from({ length: 10 }, (_, i) =>
+        `<button type="button" class="pc-tpl-num-btn" data-tpl-idx="${i}">${i + 1}</button>`
+      ).join('');
+    }
+
+    if (contactsBar) {
+      const pills = [];
+      if (store.telegram) pills.push(`<a class="pc-contact-pill pc-contact-pill--tg" href="https://t.me/${pcEsc(store.telegram.replace(/^@/, ''))}" target="_blank" rel="noopener">TG ${pcEsc(store.telegram)}</a>`);
+      if (store.viber) pills.push(`<a class="pc-contact-pill pc-contact-pill--viber" href="viber.html?phone=${pcEsc(store.viber.replace(/[^\d]/g, ''))}" target="_blank" rel="noopener">Viber</a>`);
+      if (store.phone) pills.push(`<a class="pc-contact-pill pc-contact-pill--tel" href="tel:${pcEsc(store.phone)}">${pcEsc(store.phone)}</a>`);
+      if (store.email) pills.push(`<a class="pc-contact-pill pc-contact-pill--mail" href="mailto:${pcEsc(store.email)}">${pcEsc(store.email)}</a>`);
+      if (store.instagram) pills.push(`<a class="pc-contact-pill" href="https://instagram.com/${pcEsc(store.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">IG ${pcEsc(store.instagram)}</a>`);
+      const gSearch = 'https://www.google.com/search?q=' + encodeURIComponent(`"${store.name}" telegram OR instagram OR телефон`);
+      pills.push(`<a class="pc-contact-pill" href="${pcEsc(gSearch)}" target="_blank" rel="noopener">Пошук TG/ФОП ↗</a>`);
+      if (store.website) pills.push(`<a class="pc-contact-pill" href="${pcSafeUrl(store.website)}" target="_blank" rel="noopener">Магазин ↗</a>`);
+      contactsBar.innerHTML = pills.join('');
+    }
+
+    // Pick a random variant 0..9 automatically so every message feels fresh!
+    const randIdx = Math.floor(Math.random() * 10);
+    applyStoreTemplateVariant(randIdx);
+
+    if (typeof openModal === 'function') openModal('modalPcStoreOutreach');
+    if (autoRunDeepAudit) runPcStoreDeepAudit();
+  }
+
+  async function runPcStoreDeepAudit() {
+    const store = pcState.activeStoreOutreach;
+    if (!store) return;
+    const btn = document.getElementById('pcStoreDeepAuditBtn');
+    const checkEl = document.getElementById('pcStoreAuditChecklist');
+    const descEl = document.getElementById('pcStoreAuditDesc');
+    const scoreEl = document.getElementById('pcStoreAuditScoreBadge');
+    const ta = document.getElementById('pcStoreOutreachText');
+
+    if (btn) { btn.disabled = true; btn.textContent = 'АНАЛІЗ...'; }
+    if (checkEl) checkEl.innerHTML = '<div style="color:var(--muted);">Перевіряю картку та фото через AI-аудитор...</div>';
+
+    try {
+      const res = await fetch('/api/product-cards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'deep-audit', store })
+      });
+      const json = await res.json();
+      const a = json?.audit;
+      if (a) {
+        if (scoreEl) {
+          scoreEl.textContent = `${a.score}/10${a.visionUsed ? ' (Vision)' : ''}`;
+          scoreEl.className = 'pc-audit-badge ' + (a.score <= 5 ? 'pc-audit-badge--hot' : (a.score <= 7 ? 'pc-audit-badge--mid' : 'pc-audit-badge--ok'));
+        }
+        if (descEl) descEl.textContent = a.summary || '';
+        if (checkEl && Array.isArray(a.checklist)) {
+          checkEl.innerHTML = a.checklist.map(c => `<div style="margin-bottom:4px;">• ${pcEsc(c)}</div>`).join('');
+        }
+        if (ta && a.readyPitch) ta.value = a.readyPitch;
+        pcHaptic('success');
+        pcToast(a.aiPowered ? 'Глибокий AI-аудит готовий ✓' : 'Детальний аудит готовий ✓');
+      }
+    } catch {
+      if (checkEl) checkEl.innerHTML = '<div style="color:#dc2626;">Не вдалося виконати AI-аудит.</div>';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'AI-АУДИТ'; }
+    }
+  }
+
   function initProductCardsModule() {
     loadPcJobsLocal();
+    pcState.templates = loadPcTemplates();
 
     // Slim mode switcher (Вакансії | Магазини)
     document.getElementById('pcModeToggle')?.addEventListener('click', (e) => {
@@ -867,6 +1213,12 @@
       pcState.selectedSource = b.dataset.val;
       document.querySelectorAll('#pcScrapeSourceSeg .pc-src-btn').forEach(x => x.classList.toggle('active', x === b));
     });
+    document.getElementById('pcOnlyUnder2000Btn')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      pcState.onlyUnder2000 = !pcState.onlyUnder2000;
+      btn.classList.toggle('active', pcState.onlyUnder2000);
+      pcHaptic('light');
+    });
     document.getElementById('pcScrapeLimitSeg')?.addEventListener('click', (e) => {
       const b = e.target.closest('.pc-limit-btn');
       if (!b) return;
@@ -875,6 +1227,85 @@
       document.querySelectorAll('#pcScrapeLimitSeg .pc-limit-btn').forEach(x => x.classList.toggle('active', x === b));
     });
     document.getElementById('pcSubmitScrapeBtn')?.addEventListener('click', runPcClientSearch);
+
+    // Settings & quick Templates modal triggers
+    document.getElementById('openPcTemplatesSettingsBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      openPcTemplatesModal();
+    });
+    document.getElementById('pcQuickOpenTemplatesBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      openPcTemplatesModal();
+    });
+    document.getElementById('pcTemplatesMpList')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pc-tpl-mp]');
+      if (!btn) return;
+      pcHaptic('light');
+      showPcTemplatesEditorForMp(btn.dataset.pcTplMp);
+    });
+    document.getElementById('pcTemplatesBackBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      openPcTemplatesModal(null);
+    });
+    document.getElementById('pcTemplatesResetMpBtn')?.addEventListener('click', () => {
+      const mp = pcState.editingTplMp;
+      if (!mp || !DEFAULT_MP_TEMPLATES[mp]) return;
+      pcState.templates[mp] = DEFAULT_MP_TEMPLATES[mp].slice();
+      savePcTemplates(pcState.templates);
+      showPcTemplatesEditorForMp(mp);
+      pcToast('Скинуто до 10 стандартних варіантів ✓');
+    });
+    document.getElementById('pcTemplatesSaveBtn')?.addEventListener('click', () => {
+      const mp = pcState.editingTplMp;
+      if (!mp) return;
+      const areas = [...document.querySelectorAll('#pcTemplatesCardsContainer textarea[data-pc-tpl-idx]')];
+      pcState.templates[mp] = areas.map((ta, i) => ta.value.trim() || DEFAULT_MP_TEMPLATES[mp][i]);
+      savePcTemplates(pcState.templates);
+      pcHaptic('success');
+      pcToast(`Збережено 10 варіантів для ${PC_MP_META[mp]?.label || mp} ✓`);
+      openPcTemplatesModal(null);
+    });
+
+    // Store Outreach modal buttons
+    document.getElementById('pcStoreTplPicker')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pc-tpl-num-btn');
+      if (!btn) return;
+      pcHaptic('light');
+      applyStoreTemplateVariant(Number(btn.dataset.tplIdx) || 0);
+    });
+    document.getElementById('pcStoreRandomTplBtn')?.addEventListener('click', () => {
+      pcHaptic('light');
+      applyStoreTemplateVariant((pcState.activeStoreTplIdx + 1 + Math.floor(Math.random() * 8)) % 10);
+    });
+    document.getElementById('pcStoreDeepAuditBtn')?.addEventListener('click', () => {
+      pcHaptic('medium');
+      runPcStoreDeepAudit();
+    });
+    document.getElementById('pcStoreSendDirectBtn')?.addEventListener('click', async () => {
+      const st = pcState.activeStoreOutreach;
+      const text = document.getElementById('pcStoreOutreachText')?.value || '';
+      if (!st) return;
+      try { if (text) await navigator.clipboard.writeText(text); } catch {}
+      addPcItemToCrm(st, true);
+      pcToast('Текст скопійовано! Відкриваю чат...');
+      if (st.telegram) {
+        pcOpenUrl(`https://t.me/${st.telegram.replace(/^@/, '')}`);
+      } else if (st.viber) {
+        pcOpenUrl(`viber.html?phone=${encodeURIComponent(st.viber.replace(/[^\d]/g, ''))}`);
+      } else if (st.email) {
+        window.location.href = `mailto:${st.email}?subject=${encodeURIComponent('Пропозиція по каталогу ' + st.name)}&body=${encodeURIComponent(text)}`;
+      } else if (st.website) {
+        pcOpenUrl(st.website);
+      }
+    });
+    document.getElementById('pcStoreCopyOnlyBtn')?.addEventListener('click', async () => {
+      const st = pcState.activeStoreOutreach;
+      const text = document.getElementById('pcStoreOutreachText')?.value || '';
+      try { if (text) await navigator.clipboard.writeText(text); } catch {}
+      if (st) addPcItemToCrm(st, true);
+      pcHaptic('success');
+      pcToast('Текст скопійовано та додано в CRM ✓');
+    });
 
     // Client tables accordion & row actions
     document.getElementById('pcScrapeJobsList')?.addEventListener('click', (e) => {
@@ -911,8 +1342,10 @@
         const job = pcState.jobs.find(j => j.id === cliAct.dataset.jobId);
         const st = job?.items?.find(x => x.id === cliAct.dataset.itemId);
         if (!st) return;
-        if (cliAct.dataset.pcClientAct === 'ai-offer') openPcOfferModal(st, true);
-        else if (cliAct.dataset.pcClientAct === 'crm') addPcItemToCrm(st, true);
+        const act = cliAct.dataset.pcClientAct;
+        if (act === 'outreach' || act === 'ai-offer') openPcStoreOutreachModal(st, false);
+        else if (act === 'deep-audit') openPcStoreOutreachModal(st, true);
+        else if (act === 'crm') addPcItemToCrm(st, true);
       }
     });
 

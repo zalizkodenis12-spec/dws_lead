@@ -128,7 +128,7 @@
   <!-- Leaflet Interactive Maps CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
   
-  <link rel="stylesheet" href="css/app.css?v=4.9.8">
+  <link rel="stylesheet" href="css/app.css?v=4.9.9">
   <link rel="icon" type="image/png" href="assets/app-avatar.png">
 </head>
 <body class="light-theme">
@@ -474,6 +474,17 @@
                 <span data-i18n="profile.langEn">English</span>
               </button>
             </div>
+          </div>
+
+          <!-- MARKETPLACE OUTREACH TEMPLATES (60 VARIANTS: 6 MARKETPLACES x 10) -->
+          <div class="form-group" style="margin-top: 12px; padding: 14px; background: var(--white); border: 1px solid var(--border); border-radius: var(--rad); box-shadow: var(--shadow-sm);">
+            <label class="form-label" style="margin-bottom: 6px;">ШАБЛОНИ РОЗСИЛОК (КОНТЕНТ-МЕНЕДЖЕР МАРКЕТПЛЕЙСІВ):</label>
+            <p class="form-hint" style="margin-bottom: 10px; font-size: 0.76rem; line-height: 1.4;">
+              60 готових антиспам-шаблонів (по 10 варіантів під кожен маркетплейс: Prom.ua, Rozetka, Епіцентр, Хорошоп, OLX/Shafa, Shopify) з автопідстановкою <code>{NAME}</code> та <code>{DEFECT}</code>.
+            </p>
+            <button type="button" id="openPcTemplatesSettingsBtn" class="btn btn--fill btn--block" style="font-size: 0.82rem; padding: 11px 14px; font-weight: 700;">
+              ВІДКРИТИ ШАБЛОНИ ПО МАРКЕТПЛЕЙСАХ (6 × 10)
+            </button>
           </div>
 
           <!-- SOURCES INFO -->
@@ -892,26 +903,39 @@
           <div id="pcLeadsList" class="cards-feed"></div>
         </div>
 
-        <!-- MODE 2: МАГАЗИНИ (1-в-1 клон вкладки Скрапінг) -->
+        <!-- MODE 2: МАГАЗИНИ (Мульти-маркетплейс парсер + аудит карток до 2 000 товарів) -->
         <div id="pcClientsView" style="display:none;">
-          <div class="scrape-sources">
-            <button type="button" class="scrape-source-btn" data-pc-scrape-source="prom_ua">
-              <span class="scrape-source-ico">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
-              </span>
-              <span class="scrape-source-title">Prom.ua / Укр.</span>
-              <span class="scrape-source-sub">Телефони, Viber, TG</span>
+          <div class="pc-mp-launch-grid">
+            <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="prom_ua">
+              <span class="pc-mp-launch-title">Prom.ua</span>
+              <span class="pc-mp-launch-sub">≤ 2 000 SKU · Аудит · Тел/TG</span>
             </button>
-            <button type="button" class="scrape-source-btn" data-pc-scrape-source="shopify_global">
-              <span class="scrape-source-ico">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-              </span>
-              <span class="scrape-source-title">Опт / Захід</span>
-              <span class="scrape-source-sub">Сайти, Email, Shopify</span>
+            <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="rozetka">
+              <span class="pc-mp-launch-title">Rozetka</span>
+              <span class="pc-mp-launch-sub">Селери · ФОП · Аудит</span>
+            </button>
+            <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="epicentr">
+              <span class="pc-mp-launch-title">Епіцентр</span>
+              <span class="pc-mp-launch-sub">Постачальники · Аудит</span>
+            </button>
+            <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="horoshop">
+              <span class="pc-mp-launch-title">Хорошоп / Сайти</span>
+              <span class="pc-mp-launch-sub">OpenCart · TG/Email/IG</span>
+            </button>
+            <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="olx_shafa">
+              <span class="pc-mp-launch-title">OLX / Shafa</span>
+              <span class="pc-mp-launch-sub">Безпечні 10 шаблонів</span>
+            </button>
+            <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="shopify_global">
+              <span class="pc-mp-launch-title">Shopify / Захід</span>
+              <span class="pc-mp-launch-sub">SKU/Фото/Теги · EN</span>
             </button>
           </div>
 
-          <div class="scrape-section-label">МОЇ ПОШУКИ</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 8px;">
+            <div class="scrape-section-label" style="margin:0;">МОЇ ПОШУКИ ТА АУДИТИ</div>
+            <button type="button" id="pcQuickOpenTemplatesBtn" class="btn btn--out" style="padding:6px 10px;font-size:0.74rem;font-weight:700;">Шаблони (6×10)</button>
+          </div>
           <div id="pcScrapeJobsList" class="scrape-jobs"></div>
         </div>
       </section>
@@ -2958,14 +2982,16 @@
         <h3 class="modal-title" style="flex:1;text-align:center;">Новий пошук магазинів</h3>
         <button type="button" class="modal-close" data-close="modalPcScrape">&times;</button>
       </div>
-      <div class="modal-body" style="padding:16px;">
+      <div class="modal-body" style="padding:16px; max-height:78vh; overflow-y:auto;">
         <div class="form-group">
-          <label class="form-label">ДЖЕРЕЛО КЛІЄНТІВ</label>
+          <label class="form-label">МАРКЕТПЛЕЙС / ДЖЕРЕЛО</label>
           <div class="pc-source-grid" id="pcScrapeSourceSeg">
-            <button type="button" class="pc-src-btn active" data-val="prom_ua">Prom.ua магазини</button>
-            <button type="button" class="pc-src-btn" data-val="wholesale_ua">Опт / Постачальники</button>
-            <button type="button" class="pc-src-btn" data-val="ua_stores">Хорошоп / Укр. сайти</button>
-            <button type="button" class="pc-src-btn" data-val="shopify_global">Захід (Shopify / EU)</button>
+            <button type="button" class="pc-src-btn active" data-val="prom_ua">Prom.ua</button>
+            <button type="button" class="pc-src-btn" data-val="rozetka">Rozetka</button>
+            <button type="button" class="pc-src-btn" data-val="epicentr">Епіцентр</button>
+            <button type="button" class="pc-src-btn" data-val="horoshop">Хорошоп / Сайти</button>
+            <button type="button" class="pc-src-btn" data-val="olx_shafa">OLX / Shafa</button>
+            <button type="button" class="pc-src-btn" data-val="shopify_global">Shopify / Захід</button>
           </div>
         </div>
         <div class="form-group">
@@ -2975,6 +3001,13 @@
         <div class="form-group">
           <label class="form-label">КРАЇНА / МІСТО / РЕГІОН</label>
           <input type="text" id="pcScrapeRegionInput" class="form-input" value="" placeholder="Наприклад: Вінниця">
+        </div>
+        <div class="form-group">
+          <label class="form-label">ФІЛЬТР РОЗМІРУ МАГАЗИНУ</label>
+          <button type="button" class="pc-check-row active" id="pcOnlyUnder2000Btn">
+            <span class="pc-check-box" aria-hidden="true"></span>
+            <span class="pc-check-label">Тільки до 2 000 товарів (пропускати гігантів)</span>
+          </button>
         </div>
         <div class="form-group">
           <label class="form-label">ЛІМІТ МАГАЗИНІВ</label>
@@ -2988,7 +3021,106 @@
           </div>
         </div>
         <button type="button" id="pcSubmitScrapeBtn" class="btn btn--fill btn--block" style="margin-top:12px;padding:14px;font-weight:800;">
-          ЗАПУСТИТИ ЖИВИЙ ПОШУК
+          ЗАПУСТИТИ ЖИВИЙ ПОШУК ТА АУДИТ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: НАЛАШТУВАННЯ 60 ШАБЛОНІВ РОЗСИЛОК ПО МАРКЕТПЛЕЙСАХ -->
+  <div id="modalPcTemplates" class="modal-overlay">
+    <div class="modal-sheet" style="max-height:90vh; display:flex; flex-direction:column;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="pcTemplatesModalTitle" style="flex:1;text-align:center;">Шаблони розсилок</h3>
+        <button type="button" class="modal-close" data-close="modalPcTemplates">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:14px 16px; overflow-y:auto; flex:1;">
+        <!-- View A: Marketplace selector list -->
+        <div id="pcTemplatesMpListView">
+          <p style="font-size:0.78rem; color:var(--muted); margin:0 0 12px; line-height:1.4;">
+            Оберіть маркетплейс, щоб переглянути або відредагувати 10 готових варіантів повідомлень. Автозмінні: <code>{NAME}</code> — назва магазину, <code>{DEFECT}</code> — виявлений косяк у картках.
+          </p>
+          <div class="pc-platform-list" id="pcTemplatesMpList">
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="prom_ua">Prom.ua (10 варіантів)</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="rozetka">Rozetka (10 варіантів)</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="epicentr">Епіцентр (10 варіантів)</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="horoshop">Хорошоп / OpenCart / Сайти (10 варіантів)</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="olx_shafa">OLX / Shafa — без лінків (10 варіантів)</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="shopify_global">Shopify / eBay / Etsy — EN (10 варіантів)</button>
+          </div>
+        </div>
+
+        <!-- View B: 10 editable variant boxes for chosen marketplace -->
+        <div id="pcTemplatesEditorView" style="display:none;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px;">
+            <button type="button" id="pcTemplatesBackBtn" class="btn btn--out" style="padding:7px 12px; font-size:0.78rem; font-weight:700;">← Назад до списку</button>
+            <button type="button" id="pcTemplatesResetMpBtn" class="btn btn--out" style="padding:7px 10px; font-size:0.74rem; color:var(--muted);">Скинути</button>
+          </div>
+          <div id="pcTemplatesCardsContainer" class="pc-tpl-cards-grid"></div>
+        </div>
+      </div>
+      <div class="modal-footer" id="pcTemplatesFooter" style="display:none; padding:12px 16px;">
+        <button type="button" id="pcTemplatesSaveBtn" class="btn btn--fill btn--block" style="padding:13px; font-weight:800;">ЗБЕРЕГТИ ВСІ 10 ВАРІАНТІВ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ШВИДКИЙ НАПИСАТИ / AI-АУДИТ МАГАЗИНУ -->
+  <div id="modalPcStoreOutreach" class="modal-overlay">
+    <div class="modal-sheet" style="max-height:90vh; display:flex; flex-direction:column;">
+      <div class="modal-header">
+        <div class="modal-lead-header-info">
+          <h3 class="modal-title" id="pcStoreOutreachTitle">Магазин</h3>
+          <div class="modal-lead-meta" id="pcStoreOutreachMeta">Prom.ua · Аудит</div>
+        </div>
+        <button type="button" class="modal-close" data-close="modalPcStoreOutreach">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:14px 16px; overflow-y:auto; flex:1;">
+        <!-- Audit summary & photo preview -->
+        <div class="ai-summary-card" id="pcStoreAuditBox" style="margin-bottom:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+            <span class="ai-summary-title" style="margin:0;">АУДИТ КАРТОК ТОВАРІВ:</span>
+            <span id="pcStoreAuditScoreBadge" class="pc-audit-badge">6/10</span>
+          </div>
+          <div id="pcStoreAuditDesc" class="ai-summary-desc"></div>
+          <div id="pcStoreAuditChecklist" style="margin-top:8px; font-size:0.78rem; line-height:1.45; color:var(--text);"></div>
+          <div id="pcStorePhotoPreviewWrap" style="display:none; margin-top:10px; align-items:center; gap:10px;">
+            <img id="pcStorePhotoPreviewImg" src="" alt="Фото товару" style="width:68px; height:68px; object-fit:cover; border-radius:10px; border:1px solid var(--border); flex-shrink:0;">
+            <div style="min-width:0; flex:1; font-size:0.74rem; color:var(--muted);">
+              <div>Перевірена картка товару для візуального аудиту (скрін/фото можна скинути клієнту у TG).</div>
+              <a id="pcStoreProductLink" href="#" target="_blank" rel="noopener" style="display:inline-block; margin-top:4px; color:#0066FF; font-weight:700; text-decoration:none;">Відкрити товар ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Template variant picker 1..10 -->
+        <div class="form-group" style="margin-bottom:10px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+            <label class="form-label" style="margin:0;">ВАРІАНТ ШАБЛОНУ (1–10):</label>
+            <button type="button" id="pcStoreRandomTplBtn" style="border:none; background:none; color:#0066FF; font-weight:700; font-size:0.76rem; cursor:pointer;">Випадковий ↻</button>
+          </div>
+          <div class="pc-tpl-num-grid" id="pcStoreTplPicker"></div>
+        </div>
+
+        <!-- Editable outreach text -->
+        <div class="form-group" style="margin-bottom:10px;">
+          <textarea id="pcStoreOutreachText" class="form-textarea" rows="6" style="width:100%; font-size:0.84rem; line-height:1.45;"></textarea>
+        </div>
+
+        <!-- Direct contacts / FOP enrichment links -->
+        <div id="pcStoreContactsBar" class="pc-contact-pills" style="margin-bottom:6px;"></div>
+      </div>
+      <div class="modal-footer flex-col gap-2" style="display:flex;flex-direction:column;width:100%;gap:8px;padding:12px 16px;">
+        <div style="display:flex;gap:8px;width:100%;">
+          <button type="button" id="pcStoreSendDirectBtn" class="btn btn--fill" style="flex:1.2;background:#0066ff !important;color:#fff !important;border:none;font-weight:700;padding:13px 8px;border-radius:12px;font-size:0.84rem;">
+            НАПИСАТИ (КОПІ + ЧАТ)
+          </button>
+          <button type="button" id="pcStoreDeepAuditBtn" class="btn btn--fill" style="flex:0.8;background:#0066ff !important;color:#fff !important;border:none;font-weight:700;padding:13px 8px;border-radius:12px;font-size:0.84rem;">
+            AI-АУДИТ
+          </button>
+        </div>
+        <button type="button" id="pcStoreCopyOnlyBtn" class="btn" style="width:100%;background:#000000 !important;color:#ffffff !important;border:1px solid #4b5563 !important;font-weight:700;padding:12px;border-radius:12px;font-size:0.84rem;">
+          СКОПІЮВАТИ ТЕКСТ + ДОДАТИ В CRM
         </button>
       </div>
     </div>
@@ -3049,8 +3181,8 @@
 
   <!-- Leaflet Interactive Maps JS Engine -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="js/app.js?v=4.9.8"></script>
-  <script src="js/product-cards.js?v=4.9.8"></script>
+  <script src="js/app.js?v=4.9.9"></script>
+  <script src="js/product-cards.js?v=4.9.9"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
