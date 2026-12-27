@@ -1222,14 +1222,12 @@
     });
     document.getElementById('pcSubmitScrapeBtn')?.addEventListener('click', runPcClientSearch);
 
-    // Settings & quick Templates modal triggers
-    document.getElementById('openPcTemplatesSettingsBtn')?.addEventListener('click', () => {
+    // Profile Marketplace Templates buttons (direct click opens that marketplace's 10 variants)
+    document.getElementById('pcProfileTemplatesGrid')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pc-tpl-mp]');
+      if (!btn) return;
       pcHaptic('light');
-      openPcTemplatesModal();
-    });
-    document.getElementById('pcQuickOpenTemplatesBtn')?.addEventListener('click', () => {
-      pcHaptic('light');
-      openPcTemplatesModal();
+      openPcTemplatesModal(btn.dataset.pcTplMp);
     });
     document.getElementById('pcTemplatesMpList')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pc-tpl-mp]');

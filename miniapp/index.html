@@ -128,7 +128,7 @@
   <!-- Leaflet Interactive Maps CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
   
-  <link rel="stylesheet" href="css/app.css?v=5.0.0">
+  <link rel="stylesheet" href="css/app.css?v=5.0.1">
   <link rel="icon" type="image/png" href="assets/app-avatar.png">
 </head>
 <body class="light-theme">
@@ -448,6 +448,19 @@
             <textarea id="profileD2dTemplate" class="form-textarea" rows="6" maxlength="2000" placeholder="Доброго дня! Пишу НЕ щодо вакансії — передайте, будь ласка, це повідомлення особисто керівнику офісу / директору філії у м. {CITY} (питання постачання високомаржинального товару для вашої команди з маржею 100%+)..."></textarea>
           </div>
 
+          <!-- "ШАБЛОНИ РОЗСИЛОК (КОНТЕНТ-МЕНЕДЖЕР МАРКЕТПЛЕЙСІВ)" Block -->
+          <div class="form-group">
+            <label class="form-label">ШАБЛОНИ РОЗСИЛОК (КОНТЕНТ-МЕНЕДЖЕР МАРКЕТПЛЕЙСІВ):</label>
+            <div class="pc-profile-mp-grid" id="pcProfileTemplatesGrid">
+              <button type="button" class="pc-profile-mp-btn" data-pc-tpl-mp="prom_ua"><span class="pc-mp-dot"></span><span>Prom.ua</span></button>
+              <button type="button" class="pc-profile-mp-btn" data-pc-tpl-mp="rozetka"><span class="pc-mp-dot"></span><span>Rozetka</span></button>
+              <button type="button" class="pc-profile-mp-btn" data-pc-tpl-mp="epicentr"><span class="pc-mp-dot"></span><span>Епіцентр</span></button>
+              <button type="button" class="pc-profile-mp-btn" data-pc-tpl-mp="horoshop"><span class="pc-mp-dot"></span><span>Хорошоп</span></button>
+              <button type="button" class="pc-profile-mp-btn" data-pc-tpl-mp="olx_shafa"><span class="pc-mp-dot"></span><span>OLX / Shafa</span></button>
+              <button type="button" class="pc-profile-mp-btn" data-pc-tpl-mp="shopify_global"><span class="pc-mp-dot"></span><span>Shopify / EU</span></button>
+            </div>
+          </div>
+
           <!-- THEME SELECTION -->
           <div class="form-group">
             <label class="form-label" data-i18n="profile.theme">ТЕМА:</label>
@@ -474,17 +487,6 @@
                 <span data-i18n="profile.langEn">English</span>
               </button>
             </div>
-          </div>
-
-          <!-- MARKETPLACE OUTREACH TEMPLATES (60 VARIANTS: 6 MARKETPLACES x 10) -->
-          <div class="form-group" style="margin-top: 12px; padding: 14px; background: var(--white); border: 1px solid var(--border); border-radius: var(--rad); box-shadow: var(--shadow-sm);">
-            <label class="form-label" style="margin-bottom: 6px;">ШАБЛОНИ РОЗСИЛОК (КОНТЕНТ-МЕНЕДЖЕР МАРКЕТПЛЕЙСІВ):</label>
-            <p class="form-hint" style="margin-bottom: 10px; font-size: 0.76rem; line-height: 1.4;">
-              60 готових антиспам-шаблонів (по 10 варіантів під кожен маркетплейс: Prom.ua, Rozetka, Епіцентр, Хорошоп, OLX/Shafa, Shopify) з автопідстановкою <code>{NAME}</code> та <code>{DEFECT}</code>.
-            </p>
-            <button type="button" id="openPcTemplatesSettingsBtn" class="btn btn--fill btn--block" style="font-size: 0.82rem; padding: 11px 14px; font-weight: 700;">
-              ВІДКРИТИ ШАБЛОНИ ПО МАРКЕТПЛЕЙСАХ (6 × 10)
-            </button>
           </div>
 
           <!-- SOURCES INFO -->
@@ -903,39 +905,48 @@
           <div id="pcLeadsList" class="cards-feed"></div>
         </div>
 
-        <!-- MODE 2: МАГАЗИНИ (Мульти-маркетплейс парсер + аудит карток до 2 000 товарів) -->
+        <!-- MODE 2: МАГАЗИНИ (6 квадратних карток маркетплейсів із синьою обводкою) -->
         <div id="pcClientsView" style="display:none;">
           <div class="pc-mp-launch-grid">
             <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="prom_ua">
+              <span class="pc-mp-launch-ico">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+              </span>
               <span class="pc-mp-launch-title">Prom.ua</span>
-              <span class="pc-mp-launch-sub">≤ 2 000 SKU · Аудит · Тел/TG</span>
             </button>
             <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="rozetka">
+              <span class="pc-mp-launch-ico">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+              </span>
               <span class="pc-mp-launch-title">Rozetka</span>
-              <span class="pc-mp-launch-sub">Селери · ФОП · Аудит</span>
             </button>
             <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="epicentr">
+              <span class="pc-mp-launch-ico">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+              </span>
               <span class="pc-mp-launch-title">Епіцентр</span>
-              <span class="pc-mp-launch-sub">Постачальники · Аудит</span>
             </button>
             <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="horoshop">
-              <span class="pc-mp-launch-title">Хорошоп / Сайти</span>
-              <span class="pc-mp-launch-sub">OpenCart · TG/Email/IG</span>
+              <span class="pc-mp-launch-ico">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+              </span>
+              <span class="pc-mp-launch-title">Хорошоп</span>
             </button>
             <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="olx_shafa">
+              <span class="pc-mp-launch-ico">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+              </span>
               <span class="pc-mp-launch-title">OLX / Shafa</span>
-              <span class="pc-mp-launch-sub">Безпечні 10 шаблонів</span>
             </button>
             <button type="button" class="pc-mp-launch-btn" data-pc-scrape-source="shopify_global">
-              <span class="pc-mp-launch-title">Shopify / Захід</span>
-              <span class="pc-mp-launch-sub">SKU/Фото/Теги · EN</span>
+              <span class="pc-mp-launch-ico">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+              </span>
+              <span class="pc-mp-launch-title">Shopify / EU</span>
             </button>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 8px;">
-            <div class="scrape-section-label" style="margin:0;">МОЇ ПОШУКИ ТА АУДИТИ</div>
-            <button type="button" id="pcQuickOpenTemplatesBtn" class="btn btn--out" style="padding:6px 10px;font-size:0.74rem;font-weight:700;">Шаблони (6×10)</button>
-          </div>
+          <div class="scrape-section-label">МОЇ ПОШУКИ ТА АУДИТИ</div>
           <div id="pcScrapeJobsList" class="scrape-jobs"></div>
         </div>
       </section>
@@ -3041,12 +3052,12 @@
             Оберіть маркетплейс, щоб переглянути або відредагувати 10 готових варіантів повідомлень. Автозмінні: <code>{NAME}</code> — назва магазину, <code>{DEFECT}</code> — виявлений косяк у картках.
           </p>
           <div class="pc-platform-list" id="pcTemplatesMpList">
-            <button type="button" class="pc-platform-row" data-pc-tpl-mp="prom_ua">Prom.ua (10 варіантів)</button>
-            <button type="button" class="pc-platform-row" data-pc-tpl-mp="rozetka">Rozetka (10 варіантів)</button>
-            <button type="button" class="pc-platform-row" data-pc-tpl-mp="epicentr">Епіцентр (10 варіантів)</button>
-            <button type="button" class="pc-platform-row" data-pc-tpl-mp="horoshop">Хорошоп / OpenCart / Сайти (10 варіантів)</button>
-            <button type="button" class="pc-platform-row" data-pc-tpl-mp="olx_shafa">OLX / Shafa — без лінків (10 варіантів)</button>
-            <button type="button" class="pc-platform-row" data-pc-tpl-mp="shopify_global">Shopify / eBay / Etsy — EN (10 варіантів)</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="prom_ua">Prom.ua</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="rozetka">Rozetka</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="epicentr">Епіцентр</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="horoshop">Хорошоп</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="olx_shafa">OLX / Shafa</button>
+            <button type="button" class="pc-platform-row" data-pc-tpl-mp="shopify_global">Shopify / EU</button>
           </div>
         </div>
 
@@ -3181,8 +3192,8 @@
 
   <!-- Leaflet Interactive Maps JS Engine -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="js/app.js?v=5.0.0"></script>
-  <script src="js/product-cards.js?v=5.0.0"></script>
+  <script src="js/app.js?v=5.0.1"></script>
+  <script src="js/product-cards.js?v=5.0.1"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

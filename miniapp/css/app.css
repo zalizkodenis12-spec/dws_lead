@@ -6076,47 +6076,97 @@ body.dark-theme .nfc-outreach-bottom-btn {
   color: #ffffff;
 }
 
-/* 6-Marketplace Launcher Grid in Mode 2 (Магазини) */
+/* 6 Square Marketplace Cards with Blue Border in Mode 2 (Магазини) */
 .pc-mp-launch-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin-bottom: 14px;
 }
 
 .pc-mp-launch-btn {
+  aspect-ratio: 1 / 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 11px 12px;
-  border-radius: 14px;
-  border: 1.5px solid var(--border);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 6px;
+  border-radius: 16px;
+  border: 1.5px solid #0066FF;
   background: var(--card-bg, var(--white));
-  color: var(--text);
+  color: var(--black);
   cursor: pointer;
-  text-align: left;
-  transition: border-color 0.15s ease, transform 0.12s ease;
-  box-shadow: var(--shadow-sm);
+  text-align: center;
+  transition: transform 0.12s ease, background 0.15s ease;
+  box-shadow: 0 2px 8px rgba(0, 102, 255, 0.08);
+  box-sizing: border-box;
 }
 
 .pc-mp-launch-btn:active {
-  transform: scale(0.98);
-  border-color: #0066FF;
+  transform: scale(0.96);
+  background: rgba(0, 102, 255, 0.06);
+}
+
+.pc-mp-launch-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(0, 102, 255, 0.09);
+  color: #0066FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .pc-mp-launch-title {
   font-family: var(--ffh);
-  font-size: 0.88rem;
+  font-size: 0.78rem;
   font-weight: 800;
   color: var(--black);
+  line-height: 1.15;
 }
 
-.pc-mp-launch-sub {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1.25;
+/* Profile Marketplace Templates Grid (Blue dot on left, uniform rounded boxes) */
+.pc-profile-mp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pc-profile-mp-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--card-bg, var(--white));
+  color: var(--text);
+  font-family: var(--ffh);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+  box-sizing: border-box;
+}
+
+.pc-profile-mp-btn:active {
+  transform: scale(0.98);
+  border-color: #0066FF;
+}
+
+.pc-mp-dot {
+  width: 9px;
+  height: 9px;
+  min-width: 9px;
+  border-radius: 50%;
+  background: #0066FF;
+  display: inline-block;
 }
 
 /* Audit score & SKU badges in store table */
