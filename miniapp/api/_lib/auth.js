@@ -89,6 +89,19 @@ function timingSafeCompareStrings(a, b) {
   return crypto.timingSafeEqual(bufA, bufB) && String(a || '').length === String(b || '').length;
 }
 
+function getMemberSigningKey() {
+  const explicit = String(process.env.DWS_AUTH_SECRET || '').trim();
+  if (explicit.length >= 24) {
+    return crypto.createHash('sha256').update(`dws-member-v1:${explicit}`).digest();
+  }
+  const member = String(process.env.MEMBER_ACCESS_CODE || '').trim();
+  const botTok = String(process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
+  const master = String(process.env.MASTER_ACCESS_CODE || '').trim();
+  const seed = [member, botTok, master].filter(Boolean).join(':');
+  if (!seed) return null;
+  return crypto.createHmac('sha256', 'dws-member-signing-key-v1').update(seed).digest();
+}
+
 function getSigningKey(req = null, explicitSecrets = null) {
   const sec = explicitSecrets || getEffectiveSecrets(req);
   const explicit = String(sec.DWS_AUTH_SECRET || '').trim();
@@ -215,14 +228,15 @@ export function verifyTelegramWebAppInitData(initDataRaw, req = null, maxAgeSec 
 }
 
 export function issueSessionToken({ sub, role = 'member', tgId = '', username = '', name = '' }, ttlSeconds = 30 * 86400, explicitSecrets = null) {
-  const key = getSigningKey(null, explicitSecrets);
+  const isOwner = role === 'owner';
+  const key = isOwner ? getSigningKey(null, explicitSecrets) : getMemberSigningKey();
   if (!key) throw new Error('Server authentication secret is not configured');
 
   const nowSec = Math.floor(Date.now() / 1000);
   const payload = {
     v: 1,
     sub: canonicalizeAccountKey(sub) || 'member_user',
-    role: role === 'owner' ? 'owner' : 'member',
+    role: isOwner ? 'owner' : 'member',
     tgId: tgId ? String(tgId) : '',
     username: String(username || '').slice(0, 64),
     name: String(name || '').slice(0, 80),
@@ -244,18 +258,7 @@ export function verifySessionToken(tokenRaw, req = null, explicitSecrets = null)
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
-  const key = getSigningKey(req, explicitSecrets);
-  if (!key) return null;
-
   const [, payloadB64, sigB64] = parts;
-  const expectedSigB64 = crypto.createHmac('sha256', key).update(`dws1.${payloadB64}`).digest('base64url');
-
-  const bufRecv = Buffer.from(sigB64, 'utf8');
-  const bufExp = Buffer.from(expectedSigB64, 'utf8');
-  if (bufRecv.length !== bufExp.length || !crypto.timingSafeEqual(bufRecv, bufExp)) {
-    return null;
-  }
-
   let payload;
   try {
     payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -267,6 +270,19 @@ export function verifySessionToken(tokenRaw, req = null, explicitSecrets = null)
   if (!payload || payload.v !== 1 || !payload.sub || !payload.exp || payload.exp < nowSec) {
     return null;
   }
+
+  const key = payload.role === 'owner'
+    ? getSigningKey(req, explicitSecrets)
+    : getMemberSigningKey();
+  if (!key) return null;
+
+  const expectedSigB64 = crypto.createHmac('sha256', key).update(`dws1.${payloadB64}`).digest('base64url');
+  const bufRecv = Buffer.from(sigB64, 'utf8');
+  const bufExp = Buffer.from(expectedSigB64, 'utf8');
+  if (bufRecv.length !== bufExp.length || !crypto.timingSafeEqual(bufRecv, bufExp)) {
+    return null;
+  }
+
   return payload;
 }
 
